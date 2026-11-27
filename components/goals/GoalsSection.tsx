@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Minus, Plus, RefreshCw, Target, Trash2, X } from "lucide-react";
+import { ChevronRight, Plus, RefreshCw, Target, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
+import { GoalDetailSheet } from "./GoalDetailSheet";
 import { MoneyInput } from "@/components/ui/MoneyInput";
 import { isValidMoneyAmount } from "@/lib/money-input";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -21,7 +22,7 @@ import type { GoalDTO, GoalListDTO } from "@/types/api";
   progressPercent arrives capped, saved amounts change only through the
   delta endpoint, and trashing is a soft delete with a 5-second undo toast
   (separate restore call, AGENTS.md §5).
- */
+*/
 
 type TrashListDTO = { rows: GoalDTO[]; nextCursor: string | null };
 
@@ -46,9 +47,9 @@ export function GoalsSection() {
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
   const adjustPanelRef = useRef<HTMLDivElement>(null);
-  const { closing: adjustClosing, requestClose: requestAdjustClose } = useAnimatedClose(() =>
-    setAdjust(null),
-  );
+  const { closing: adjustClosing, requestClose: requestAdjustClose } = useAnimatedClose(() => {
+    setAdjust(null);
+  });
 
   const [showTrash, setShowTrash] = useState(false);
   const [trash, setTrash] = useState<GoalDTO[] | null>(null);
@@ -58,6 +59,7 @@ export function GoalsSection() {
   const [undo, setUndo] = useState<{ id: string; name: string } | null>(null);
   const [goalToTrash, setGoalToTrash] = useState<GoalDTO | null>(null);
   const [trashingId, setTrashingId] = useState<string | null>(null);
+  const [detailGoal, setDetailGoal] = useState<GoalDTO | null>(null);
 
   useDialogFocusTrap(adjust !== null, adjustPanelRef, requestAdjustClose);
 
@@ -208,6 +210,7 @@ export function GoalsSection() {
       setUndo({ id: goal.id, name: goal.name });
     }
     setGoalToTrash(null);
+    setDetailGoal(null);
   };
 
   const undoTrash = async () => {
@@ -236,6 +239,9 @@ export function GoalsSection() {
         <h2 id="goals-title" className="text-lg font-semibold text-ink">
           Target tabungan
         </h2>
+        <p role="status" className="mt-2 text-sm text-ink-2">
+          Memuat target tabungan
+        </p>
         <Skeleton className="mt-4 h-40 w-full" />
       </section>
     );
@@ -293,71 +299,59 @@ export function GoalsSection() {
       </div>
 
       {goals && goals.length > 0 ? (
-        <ul className="mt-5 space-y-6">
+        <ul className="mt-5 space-y-2.5">
           {goals.map((goal) => {
             const isLate = goal.deadline !== null && goal.deadline < today;
+            const rowLabel = `Detail ${goal.name}. Progres ${goal.progressPercent} persen. Buka detail.${isLate ? ` Melewati tenggat ${formatDateLabel(goal.deadline as string)}.` : ""}`;
             return (
-              <li key={goal.id} data-testid="goal-item" className="rounded-2xl bg-card/75 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-bold leading-snug text-ink">{goal.name}</p>
-                    {isLate ? (
-                      <span
-                        data-testid="goal-late-badge"
-                        className="mt-1 inline-block rounded-full bg-warning-bg px-2.5 py-0.5 text-[11px] font-semibold text-warning"
-                      >
-                        Melewati tenggat {formatDateLabel(goal.deadline as string)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="shrink-0 text-sm font-bold tabular-nums text-green">{goal.progressPercent}%</span>
-                </div>
-                <div
-                  className="mt-3 h-2.5 overflow-hidden rounded-full bg-bar-track"
-                  role="img"
-                  aria-label={`${goal.name} ${goal.progressPercent} persen`}
+              <li key={goal.id} className="rounded-2xl border border-card-border bg-card/75">
+                <button
+                  type="button"
+                  data-testid="goal-item"
+                  aria-label={rowLabel}
+                  onClick={() => setDetailGoal(goal)}
+                  className="flex w-full flex-col gap-2 rounded-2xl border-0 bg-transparent p-4 text-left"
                 >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p
+                        style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+                        className="min-w-0 text-sm font-bold leading-snug text-ink"
+                      >
+                        {goal.name}
+                      </p>
+                      {isLate ? (
+                        <span
+                          data-testid="goal-late-badge"
+                          className="mt-1 inline-block rounded-full bg-warning-bg px-2.5 py-0.5 text-[11px] font-semibold text-warning"
+                        >
+                          Melewati tenggat {formatDateLabel(goal.deadline as string)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="shrink-0 text-sm font-bold tabular-nums text-green">{goal.progressPercent}%</span>
+                      <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden="true" />
+                    </div>
+                  </div>
                   <div
-                    className="h-full rounded-full bg-green transition-all duration-500"
-                    style={{ width: `${goal.progressPercent}%` }}
-                  />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold text-ink-2">
-                  <span className="whitespace-nowrap tabular-nums">
-                    Terkumpul {formatIDR(goal.savedAmountMinor)}
-                  </span>
-                  <span className="font-normal tabular-nums text-ink-2">
-                    dari {formatIDR(goal.targetAmountMinor)}
-                    {goal.deadline ? ` · ${formatDateLabel(goal.deadline)}` : ""}
-                    {` · kurang ${formatIDR(Math.max(0, goal.targetAmountMinor - goal.savedAmountMinor))} lagi`}
-                  </span>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startAdjust(goal, "add")}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-success-border bg-card px-4 text-sm font-semibold text-green hover:bg-surface-subtle"
+                    className="mt-2 h-2.5 overflow-hidden rounded-full bg-bar-track"
+                    role="img"
+                    aria-label={`${goal.name} ${goal.progressPercent} persen`}
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Catat progres
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => startAdjust(goal, "subtract")}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-card-border bg-card px-4 text-sm font-semibold text-ink-2 hover:bg-surface-subtle"
-                  >
-                    <Minus className="h-4 w-4" aria-hidden="true" />
-                    Koreksi progres
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGoalToTrash(goal)}
-                    aria-label={`Hapus target ${goal.name}`}
-                    className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-3 hover:bg-danger-bg hover:text-danger"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                    <div className="h-full rounded-full bg-green transition-all duration-500" style={{ width: `${goal.progressPercent}%` }} />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-semibold text-ink-2">
+                    <span className="whitespace-nowrap tabular-nums">
+                      Terkumpul {formatIDR(goal.savedAmountMinor)}
+                    </span>
+                    <span className="font-normal tabular-nums text-ink-2">
+                      dari {formatIDR(goal.targetAmountMinor)}
+                      {goal.deadline ? ` · ${formatDateLabel(goal.deadline)}` : ""}
+                      {` · kurang ${formatIDR(Math.max(0, goal.targetAmountMinor - goal.savedAmountMinor))} lagi`}
+                    </span>
+                  </div>
+                </button>
               </li>
             );
           })}
@@ -373,60 +367,60 @@ export function GoalsSection() {
 
       {showCreate ? (
         <form className="mt-6 space-y-3 rounded-2xl bg-card/75 p-4" onSubmit={handleCreate} noValidate>
-        <h3 className="text-sm font-bold text-ink">Isi target baru</h3>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-name">
-            Nama target <span className="text-danger" aria-hidden="true">*</span>
-            <input
-              id="goal-name"
-              name="goal-name"
-              type="text"
-              maxLength={80}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Contoh: Dana darurat"
-              className="mt-1 w-full rounded-2xl border border-input-border bg-card px-3 py-2 text-sm text-ink placeholder:text-placeholder focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
-            />
-          </label>
-          <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-target">
-            Nominal target (rupiah) <span className="text-danger" aria-hidden="true">*</span>
-            <MoneyInput
-              id="goal-target"
-              name="goal-target"
-              value={target}
-              onValueChange={setTarget}
-              placeholder="Contoh: 3000000"
-              className="mt-1 w-full rounded-2xl border border-input-border bg-card px-3 py-2 text-sm tabular-nums text-ink placeholder:text-placeholder focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
-            />
-          </label>
-          <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-deadline">
-            Batas waktu (opsional)
-            <input
-              id="goal-deadline"
-              name="goal-deadline"
-              type="date"
-              value={deadline}
-              onChange={(event) => setDeadline(event.target.value)}
-              className="mt-1 min-h-11 w-full rounded-2xl border border-input-border bg-card px-3 text-sm text-ink accent-green focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
-            />
-          </label>
-        </div>
-        {formError ? (
-          <p role="alert" className="text-xs text-danger">
-            {formError}
-          </p>
-        ) : (
-          <p className="text-xs text-placeholder">Batas waktu yang sudah lewat tetap boleh. Targetnya tampil dengan tanda terlambat.</p>
-        )}
-        <Button
-          type="submit"
-          size="sm"
-          isLoading={creating}
-          loadingLabel="Menyimpan target"
-        >
-          Simpan target
-        </Button>
-      </form>
+          <h3 className="text-sm font-bold text-ink">Isi target baru</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-name">
+              Nama target <span className="text-danger" aria-hidden="true">*</span>
+              <input
+                id="goal-name"
+                name="goal-name"
+                type="text"
+                maxLength={80}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Contoh: Dana darurat"
+                className="mt-1 w-full rounded-2xl border border-input-border bg-card px-3 py-2 text-sm text-ink placeholder:text-placeholder focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-target">
+              Nominal target (rupiah) <span className="text-danger" aria-hidden="true">*</span>
+              <MoneyInput
+                id="goal-target"
+                name="goal-target"
+                value={target}
+                onValueChange={setTarget}
+                placeholder="Contoh: 3000000"
+                className="mt-1 w-full rounded-2xl border border-input-border bg-card px-3 py-2 text-sm tabular-nums text-ink placeholder:text-placeholder focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-ink-2" htmlFor="goal-deadline">
+              Batas waktu (opsional)
+              <input
+                id="goal-deadline"
+                name="goal-deadline"
+                type="date"
+                value={deadline}
+                onChange={(event) => setDeadline(event.target.value)}
+                className="mt-1 min-h-11 w-full rounded-2xl border border-input-border bg-card px-3 text-sm text-ink accent-green focus:border-green focus:outline-none focus:ring-4 focus:ring-green/15"
+              />
+            </label>
+          </div>
+          {formError ? (
+            <p role="alert" className="text-xs text-danger">
+              {formError}
+            </p>
+          ) : (
+            <p className="text-xs text-placeholder">Batas waktu yang sudah lewat tetap boleh. Targetnya tampil dengan tanda terlambat.</p>
+          )}
+          <Button
+            type="submit"
+            size="sm"
+            isLoading={creating}
+            loadingLabel="Menyimpan target"
+          >
+            Simpan target
+          </Button>
+        </form>
       ) : null}
 
       <div className="mt-6">
@@ -471,6 +465,17 @@ export function GoalsSection() {
           onUndo={() => void undoTrash()}
           onExpire={() => setUndo(null)}
           onDismiss={() => setUndo(null)}
+        />
+      ) : null}
+
+      {detailGoal ? (
+        <GoalDetailSheet
+          goal={detailGoal}
+          onClose={() => setDetailGoal(null)}
+          onRecord={(goal) => startAdjust(goal, "add")}
+          onCorrect={(goal) => startAdjust(goal, "subtract")}
+          onDelete={(goal) => setGoalToTrash(goal)}
+          inert={goalToTrash !== null}
         />
       ) : null}
 

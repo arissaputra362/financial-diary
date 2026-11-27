@@ -510,7 +510,7 @@ function SharedFinanceOverview({
         <div className="rounded-feature border border-card-border bg-card p-4 shadow-bento sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-semibold text-ink">Pengeluaran bersama</h3>
+              <h3 className="text-lg font-semibold text-ink">Pengeluaran bersama</h3>
               <p className="mt-0.5 text-xs text-ink-3">7 hari terakhir</p>
             </div>
             <span className="rounded-full bg-mint px-2.5 py-1 text-xs font-semibold text-green">

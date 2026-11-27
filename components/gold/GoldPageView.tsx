@@ -11,10 +11,12 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   TrendingDown,
   TrendingUp,
   X,
 } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { formatIDR } from "@/lib/format";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { formatGrams } from "@/lib/gold";
@@ -26,18 +28,28 @@ import { getGoldBrandLabel, getJewelryTypeLabel, GoldAssetArtwork } from "@/comp
 import { GoldAssetIcon } from "@/components/gold/GoldAssetIcon";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
 import { GoldAssetType, JewelryType } from "@/lib/generated/prisma/enums";
-import { JEWELRY_TYPE_OPTIONS } from "@/components/gold/goldAssetIcons";
+import { GoldFilterSheet, type GoldFilter } from "@/components/gold/GoldFilterSheet";
 import type { GoldPortfolioSummaryDTO } from "@/types/gold";
 
-type GoldFilter = "ALL" | GoldAssetType | JewelryType;
+export interface GoldPageViewProps {
+  embedded?: boolean;
+  addOpen?: boolean;
+  onAddOpenChange?: (open: boolean) => void;
+}
 
-export function GoldPageView() {
+export function GoldPageView({
+  embedded = false,
+  addOpen,
+  onAddOpenChange,
+}: GoldPageViewProps = {}) {
   const router = useRouter();
   const [data, setData] = useState<GoldPortfolioSummaryDTO | null>(null);
   const [amountsVisible, setAmountsVisible] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const modalOpen = addOpen ?? internalOpen;
+  const setModalOpen = onAddOpenChange ?? setInternalOpen;
   const [selectedAsset, setSelectedAsset] = useState<GoldPortfolioSummaryDTO["assets"][number] | null>(null);
   const [editingAsset, setEditingAsset] = useState<GoldPortfolioSummaryDTO["assets"][number] | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -47,6 +59,7 @@ export function GoldPageView() {
   const [exportError, setExportError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<GoldFilter>("ALL");
+  const [filterOpen, setFilterOpen] = useState(false);
 
   async function loadData() {
     setLoading(true);
@@ -167,43 +180,44 @@ export function GoldPageView() {
       .toLowerCase()
       .includes(normalizedQuery);
   });
-  const hasAssetFilters = Boolean(normalizedQuery) || typeFilter !== "ALL";
 
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <PageHeader
-        title="Tabungan Emas"
-        description="Logam mulia batangan dan emas perhiasan keluarga"
-        leading={
-          <Link
-            href="/home"
-            aria-label="Kembali ke Beranda"
-            className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-card-border bg-card text-green shadow-xs hover:bg-mint md:flex"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        }
-        beforeTitle={
-          <Link
-            href="/home"
-            className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-semibold text-green hover:bg-mint md:hidden"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Kembali ke Beranda
-          </Link>
-        }
-        actions={
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-green px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover sm:w-auto"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Tambah Emas
-          </button>
-        }
-      />
+      {!embedded ? (
+        <PageHeader
+          title="Tabungan Emas"
+          description="Logam mulia batangan dan emas perhiasan keluarga"
+          leading={
+            <Link
+              href="/home"
+              aria-label="Kembali ke Beranda"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-card-border bg-card text-green shadow-xs hover:bg-mint md:flex"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          }
+          beforeTitle={
+            <Link
+              href="/home"
+              className="mb-2 inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-semibold text-green hover:bg-mint md:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Kembali ke Beranda
+            </Link>
+          }
+          actions={
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-green px-4 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover sm:w-auto"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Tambah Emas
+            </button>
+          }
+        />
+      ) : null}
 
       {/* Undo Toast */}
       {undoItem ? (
@@ -223,6 +237,7 @@ export function GoldPageView() {
       {loading ? (
         <div className="flex h-48 items-center justify-center">
           <div className="h-6 w-6 animate-spin rounded-full border-2 border-green border-t-transparent" />
+          <span className="sr-only" role="status">Memuat aset emas...</span>
         </div>
       ) : error ? (
         /* Error State */
@@ -232,7 +247,7 @@ export function GoldPageView() {
             <button
               type="button"
               onClick={loadData}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Coba lagi
@@ -333,7 +348,7 @@ export function GoldPageView() {
               type="button"
               onClick={() => void handleDownloadReport()}
               disabled={exporting || data.assets.length === 0}
-              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/15 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/15 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/25 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <FileDown className="h-4 w-4" aria-hidden="true" />
               {exporting ? "Menyiapkan laporan..." : "Unduh laporan"}
@@ -343,108 +358,55 @@ export function GoldPageView() {
             <p role="status" className="text-xs text-danger">{exportError}</p>
           ) : null}
 
+          {/* Search and Filter Row (GLD-01, GLD-16) */}
           {data.assets.length > 0 ? (
             <div className="space-y-2">
-              <label className="flex min-h-11 items-center gap-2 rounded-2xl border border-input-border bg-card px-3 focus-within:border-green focus-within:ring-4 focus-within:ring-green/15">
-                <Search className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-                <span className="sr-only">Cari aset emas</span>
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Cari nama atau jenis perhiasan..."
-                  className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-placeholder"
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    onClick={() => setQuery("")}
-                    aria-label="Hapus pencarian"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                ) : null}
-              </label>
-              <div className="rounded-2xl border border-card-border bg-card p-3 shadow-bento sm:p-4">
-                <div role="group" aria-label="Filter kategori emas" className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  aria-pressed={typeFilter === "ALL"}
-                  onClick={() => setTypeFilter("ALL")}
-                  className={`inline-flex min-h-11 items-center rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-                    typeFilter === "ALL"
-                      ? "border-green bg-mint text-green"
-                      : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle"
-                  }`}
-                >
-                  Semua
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={typeFilter === GoldAssetType.BULLION}
-                  onClick={() => setTypeFilter(GoldAssetType.BULLION)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-                    typeFilter === GoldAssetType.BULLION
-                      ? "border-green bg-mint text-green"
-                      : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle"
-                  }`}
-                >
-                  <GoldAssetIcon type={GoldAssetType.BULLION} size="sm" className="h-7 w-7 rounded-lg bg-transparent shadow-none" />
-                  Batangan
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={typeFilter === GoldAssetType.JEWELRY}
-                  onClick={() => setTypeFilter(GoldAssetType.JEWELRY)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-                    typeFilter === GoldAssetType.JEWELRY
-                      ? "border-green bg-mint text-green"
-                      : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle"
-                  }`}
-                >
-                  <GoldAssetIcon type={GoldAssetType.JEWELRY} size="sm" className="h-7 w-7 rounded-lg bg-transparent shadow-none" />
-                  Perhiasan
-                </button>
-                {JEWELRY_TYPE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={typeFilter === option.value}
-                    onClick={() => setTypeFilter(option.value)}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-                      typeFilter === option.value
-                        ? "border-green bg-mint text-green"
-                        : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle"
-                    }`}
-                  >
-                    <GoldAssetIcon
-                      type={GoldAssetType.JEWELRY}
-                      jewelryType={option.value}
-                      size="sm"
-                      className="h-7 w-7 rounded-lg bg-transparent shadow-none"
-                    />
-                    {option.label}
-                  </button>
-                ))}
-                </div>
-                {hasAssetFilters ? (
-                  <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-ink-3">
-                    <span>
-                      Menampilkan {visibleAssets.length} dari {data.assets.length} aset.
-                    </span>
+              <div className="flex items-center gap-2">
+                <label className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-input-border bg-card px-3 focus-within:border-green focus-within:ring-4 focus-within:ring-green/15">
+                  <Search className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+                  <span className="sr-only">Cari aset emas</span>
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Cari nama atau jenis perhiasan..."
+                    className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink outline-none placeholder:text-placeholder"
+                  />
+                  {query ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuery("");
-                        setTypeFilter("ALL");
-                      }}
-                      className="min-h-9 rounded-full px-2 font-semibold text-green hover:bg-mint"
+                      onClick={() => setQuery("")}
+                      aria-label="Hapus pencarian"
+                      className="flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl text-ink-3 hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                     >
-                      Reset
+                      <X className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  </div>
-                ) : null}
+                  ) : null}
+                </label>
+
+                <Button
+                  variant="secondary"
+                  onClick={() => setFilterOpen(true)}
+                  aria-label={typeFilter !== "ALL" ? "Filter, 1 filter aktif" : "Filter"}
+                  aria-expanded={filterOpen}
+                  aria-controls="gold-filter-sheet"
+                  className="shrink-0 rounded-xl min-h-11 px-4"
+                >
+                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-green" aria-hidden="true" />
+                  <span>Filter</span>
+                  {typeFilter !== "ALL" ? (
+                    <span className="h-2 w-2 rounded-full bg-green" aria-hidden="true" />
+                  ) : null}
+                </Button>
               </div>
+
+              {/* Summary line with live announcement (GLD-06) */}
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-xs text-ink-3"
+              >
+                Menampilkan {visibleAssets.length} dari {data.assets.length} aset
+              </p>
             </div>
           ) : null}
 
@@ -461,7 +423,7 @@ export function GoldPageView() {
               <button
                 type="button"
                 onClick={() => setModalOpen(true)}
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand-green px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover"
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-brand-green px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover"
               >
                 <Plus className="h-4 w-4" />
                 Catat Emas Pertama
@@ -479,7 +441,7 @@ export function GoldPageView() {
                   setQuery("");
                   setTypeFilter("ALL");
                 }}
-                className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
+                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
               >
                 Reset filter
               </button>
@@ -560,6 +522,17 @@ export function GoldPageView() {
         onCancel={() => setAssetToDelete(null)}
         onConfirm={() => void handleDelete()}
       />
+
+      {/* Filter Bottom Sheet */}
+      {data ? (
+        <GoldFilterSheet key={`${filterOpen}-${typeFilter}`}
+          open={filterOpen}
+          onClose={() => setFilterOpen(false)}
+          typeFilter={typeFilter}
+          onApply={setTypeFilter}
+          assets={data.assets}
+        />
+      ) : null}
     </div>
   );
 }

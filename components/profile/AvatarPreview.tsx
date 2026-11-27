@@ -8,7 +8,7 @@ import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 type AvatarPreviewProps = {
   name: string;
   src: string | null;
-  size?: "large" | "small";
+  size?: "xl" | "large" | "small";
   className?: string;
   interactive?: boolean;
 };
@@ -17,8 +17,9 @@ export function AvatarPreview({ name, src, size = "small", className = "", inter
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const dimensions = size === "large" ? 56 : 40;
-  const avatarClass = size === "large" ? "h-14 w-14 text-lg" : "h-10 w-10 text-sm";
+  const dimensions = size === "xl" ? 64 : size === "large" ? 56 : 40;
+  const avatarClass =
+    size === "xl" ? "h-16 w-16 text-xl" : size === "large" ? "h-14 w-14 text-lg" : "h-10 w-10 text-sm";
 
   useDialogFocusTrap(open, dialogRef, () => setOpen(false));
 

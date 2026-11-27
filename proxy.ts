@@ -45,7 +45,10 @@ export const config = {
   matcher: [
     "/api/:path*",
     "/home",
+    "/assets",
+    "/wallet",
     "/gold",
+    "/goals",
     "/budget",
     "/transactions",
     "/family",

@@ -1,10 +1,5 @@
-import { AppShell } from "@/components/layout/AppShell";
-import { GoalsPageView } from "@/components/goals/GoalsPageView";
+import { redirect } from "next/navigation";
 
 export default function GoalsPage() {
-  return (
-    <AppShell>
-      <GoalsPageView />
-    </AppShell>
-  );
+  redirect("/assets?tab=tabungan");
 }

@@ -545,7 +545,12 @@ function BudgetContent({
           <p className="mt-1 text-sm font-medium text-white/85">
             {formatDateRangeLabel(budget.periodStart, budget.periodEnd)}
           </p>
-          <p className="mt-1 text-xs text-white/75">Siklus: {cycleLabel(budget.cycle)}</p>
+          <p className="mt-1 text-xs text-white/90">Siklus: {cycleLabel(budget.cycle)}</p>
+          {budget.nextCycle ? (
+            <p className="mt-1 text-xs text-white/90">
+              Siklus baru berlaku mulai {formatDateLabel(budget.nextCycle.effectiveFrom)}
+            </p>
+          ) : null}
 
           {budget.isSet ? (
             <>
@@ -604,7 +609,7 @@ function BudgetContent({
                     ? "Isi budget di bawah supaya pengeluaran keluarga lebih terkendali."
                     : "Pemilik keluarga belum mengatur budget untuk periode ini."}
               </p>
-              <p className="mt-3 text-xs text-white/75">
+              <p className="mt-3 text-xs text-white/90">
                 {isPersonal
                   ? "Dihitung dari dompet pribadimu."
                   : "Dihitung dari dompet keluarga saja."}

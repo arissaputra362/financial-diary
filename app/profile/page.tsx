@@ -1,19 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import { ChevronRight, ImagePlus, KeyRound, LogOut, Pencil, Users, X } from "lucide-react";
-import Link from "next/link";
+import { Camera, LogOut, ShieldCheck, Sun, User } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { apiRequest } from "@/lib/api-client";
-import { ThemeControl } from "@/components/profile/ThemeControl";
+import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
+import {
+  ThemeControl,
+  THEME_LABELS,
+  useThemePreference,
+} from "@/components/profile/ThemeControl";
 import { AvatarPreview } from "@/components/profile/AvatarPreview";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { ProfileSheet } from "@/components/profile/ProfileSheet";
+import { ProfileSection, SettingsRow } from "@/components/profile/ProfileSection";
+import { ProfileToast, type ProfileToastTone } from "@/components/profile/ProfileToast";
+import { EditNameSheet } from "@/components/profile/EditNameSheet";
+import { EditAvatarSheet } from "@/components/profile/EditAvatarSheet";
+import { ChangePasswordSheet } from "@/components/profile/ChangePasswordSheet";
 
 type MeState = {
   user: { id: string; email: string; displayName: string; avatarUrl: string | null };
@@ -22,412 +29,336 @@ type MeState = {
   status: string;
 };
 
+type ToastState = { tone: ProfileToastTone; message: string };
+
+const PAGE_WRAP = "mx-auto w-full max-w-3xl space-y-5";
+
 export default function ProfilePage() {
   const router = useRouter();
+  const themePreference = useThemePreference();
   const [me, setMe] = useState<MeState | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [nameDraft, setNameDraft] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [nameSaving, setNameSaving] = useState(false);
-  const [passwordSaving, setPasswordSaving] = useState(false);
-  const [nameMessage, setNameMessage] = useState("");
-  const [passwordMessage, setPasswordMessage] = useState("");
-  const [nameError, setNameError] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [avatarSaving, setAvatarSaving] = useState(false);
-  const [avatarMessage, setAvatarMessage] = useState("");
-  const [avatarError, setAvatarError] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [avatarVersion, setAvatarVersion] = useState(0);
-  const [presetSaving, setPresetSaving] = useState<string | null>(null);
-  const [editOpen, setEditOpen] = useState(false);
-  const editDialogRef = useRef<HTMLDivElement>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
-  useDialogFocusTrap(editOpen, editDialogRef, () => setEditOpen(false));
+  const [nameOpen, setNameOpen] = useState(false);
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const loadMe = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/me");
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+      if (!response.ok) {
+        setLoadError("Profil belum bisa dimuat.");
+        return;
+      }
+      const data = (await response.json()) as MeState;
+      setMe(data);
+    } catch {
+      setLoadError("Koneksi bermasalah. Periksa jaringan lalu coba lagi.");
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch("/api/auth/me");
-        if (res.status === 401) {
-          router.push("/login");
-          return;
-        }
-        const data = await res.json();
-        setMe(data);
-        setNameDraft(data?.user?.displayName ?? "");
-      } catch {
-        // handled by error state
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [router]);
+    /* Initial profile fetch; loadMe owns its loading and error state. */
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadMe();
+  }, [loadMe]);
+
+  const retry = () => {
+    setLoadError(null);
+    setLoading(true);
+    void loadMe();
+  };
 
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        setLogoutOpen(false);
+        setToast({ tone: "error", message: "Belum bisa keluar. Coba lagi." });
+        return;
+      }
       router.push("/login");
+    } catch {
+      setLogoutOpen(false);
+      setToast({ tone: "error", message: "Koneksi bermasalah. Belum bisa keluar." });
     } finally {
       setLoggingOut(false);
-    }
-  };
-
-  const saveName = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setNameError("");
-    setNameMessage("");
-    setNameSaving(true);
-    try {
-      const result = await apiRequest<{ displayName: string }>("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName: nameDraft }),
-      });
-      if (!result.ok || !result.data) {
-        setNameError(result.data?.error?.message ?? "Nama belum berhasil diperbarui.");
-        return;
-      }
-      setNameDraft(result.data.displayName);
-      setMe((current) => current ? { ...current, user: { ...current.user, displayName: result.data!.displayName } } : current);
-      setNameMessage("Nama berhasil diperbarui.");
-      setEditOpen(false);
-    } catch {
-      setNameError("Koneksi bermasalah. Coba lagi.");
-    } finally {
-      setNameSaving(false);
-    }
-  };
-
-  const savePassword = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setPasswordError("");
-    setPasswordMessage("");
-    if (!currentPassword && !newPassword && !confirmPassword) return;
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError("Isi kata sandi saat ini, kata sandi baru, dan konfirmasinya.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Konfirmasi kata sandi baru belum sama.");
-      return;
-    }
-    setPasswordSaving(true);
-    try {
-      const result = await apiRequest<{ updated: boolean }>("/api/profile/password", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      if (!result.ok) {
-        setPasswordError(result.data?.error?.message ?? "Kata sandi belum berhasil diperbarui.");
-        return;
-      }
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordMessage("Kata sandi berhasil diperbarui. Perangkat lain perlu masuk kembali.");
-    } catch {
-      setPasswordError("Koneksi bermasalah. Coba lagi.");
-    } finally {
-      setPasswordSaving(false);
-    }
-  };
-
-  const saveAvatar = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    setAvatarError("");
-    setAvatarMessage("");
-    setAvatarSaving(true);
-    try {
-      const body = new FormData();
-      body.append("photo", file);
-      const result = await apiRequest<{ avatarUrl: string }>("/api/profile/avatar", {
-        method: "PUT",
-        body,
-      });
-      if (!result.ok || !result.data) {
-        setAvatarError(result.data?.error?.message ?? "Foto profil belum berhasil diperbarui.");
-        return;
-      }
-      setMe((current) => current ? { ...current, user: { ...current.user, avatarUrl: result.data!.avatarUrl } } : current);
-      window.dispatchEvent(new CustomEvent("profile-avatar-updated", { detail: { avatarUrl: result.data.avatarUrl } }));
-      setAvatarVersion((version) => version + 1);
-      setAvatarMessage("Foto profil berhasil diperbarui.");
-      setEditOpen(false);
-    } catch {
-      setAvatarError("Koneksi bermasalah. Coba lagi.");
-    } finally {
-      setAvatarSaving(false);
-    }
-  };
-
-  const choosePreset = async (preset: AvatarPreset) => {
-    setAvatarError("");
-    setAvatarMessage("");
-    setPresetSaving(preset.id);
-    try {
-      const body = new FormData();
-      body.append("preset", preset.id);
-      const result = await apiRequest<{ avatarUrl: string }>("/api/profile/avatar", {
-        method: "PUT",
-        body,
-      });
-      if (!result.ok || !result.data) {
-        setAvatarError(result.data?.error?.message ?? "Avatar belum berhasil dipilih.");
-        return;
-      }
-      setMe((current) => current ? { ...current, user: { ...current.user, avatarUrl: result.data!.avatarUrl } } : current);
-      window.dispatchEvent(new CustomEvent("profile-avatar-updated", { detail: { avatarUrl: result.data.avatarUrl } }));
-      setAvatarVersion((version) => version + 1);
-      setAvatarMessage("Avatar berhasil diperbarui.");
-      setEditOpen(false);
-    } catch {
-      setAvatarError("Koneksi bermasalah. Coba lagi.");
-    } finally {
-      setPresetSaving(null);
     }
   };
 
   if (loading) {
     return (
       <AppShell>
-        <div className="space-y-5" aria-busy="true" aria-label="Memuat profil">
-          <Skeleton className="h-10 w-48" />
-          <Skeleton className="h-64 w-full" />
+        <div className={PAGE_WRAP} aria-busy="true" aria-label="Memuat profil">
+          <div className="space-y-2 px-1">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-4 w-64 max-w-full" />
+          </div>
+          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-44 w-full" />
+          <Skeleton className="h-32 w-full" />
         </div>
       </AppShell>
     );
   }
 
+  if (loadError) {
+    return (
+      <AppShell>
+        <div className={PAGE_WRAP}>
+          <PageHeader
+            eyebrow="Akun"
+            title="Profil"
+            description="Kelola identitas, keamanan, dan tampilan aplikasimu."
+          />
+          <Card variant="danger">
+            <h2 className="text-base font-semibold text-ink">
+              Profil belum bisa dimuat.
+            </h2>
+            <p className="mt-1 text-sm text-ink-2">
+              Data akun tidak tersedia saat ini. Periksa koneksi lalu coba lagi.
+            </p>
+            <Button className="mt-4" onClick={retry}>
+              Coba lagi
+            </Button>
+          </Card>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const displayName = me?.user?.displayName || "Pengguna";
+  const avatarUrl = me?.user?.avatarUrl ?? null;
+  const avatarSrc = withVersion(avatarUrl, avatarVersion);
+  const roleLabel =
+    me?.role === "OWNER"
+      ? "Pemilik keluarga"
+      : me?.role === "MEMBER"
+        ? "Anggota"
+        : me?.role;
+  const statusLabel =
+    me?.status === "APPROVED"
+      ? "Aktif"
+      : me?.status === "PENDING"
+        ? "Menunggu persetujuan"
+        : me?.status;
+
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className={PAGE_WRAP}>
         <PageHeader
-          eyebrow="Profil"
-          title={<span className="min-w-0 truncate">{me?.user?.displayName || "Pengguna"}</span>}
-          leading={
-            <AvatarPreview
-              name={me?.user?.displayName || "Pengguna"}
-              src={me?.user?.avatarUrl ? `${me.user.avatarUrl}${me.user.avatarUrl.includes("?") ? "&" : "?"}v=${avatarVersion}` : null}
-              size="large"
-            />
-          }
+          eyebrow="Akun"
+          title="Profil"
+          description="Kelola identitas, keamanan, dan tampilan aplikasimu."
         />
 
         <Card>
-          <div className="flex items-start gap-4">
-            <AvatarPreview
-              name={me?.user?.displayName || "Pengguna"}
-              src={me?.user?.avatarUrl ? `${me.user.avatarUrl}${me.user.avatarUrl.includes("?") ? "&" : "?"}v=${avatarVersion}` : null}
-              size="large"
-            />
+          <div className="flex items-center gap-4">
+            <div className="relative shrink-0">
+              <AvatarPreview name={displayName} src={avatarSrc} size="xl" interactive={false} />
+              <button
+                type="button"
+                onClick={() => setAvatarOpen(true)}
+                aria-label="Ganti foto profil"
+                className="absolute -bottom-2 -right-2 flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-green text-white shadow-pill">
+                  <Camera className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
+            </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg font-bold text-ink">{me?.user?.displayName || "Pengguna"}</h2>
-                  <p className="mt-1 break-words text-sm text-ink-2">{me?.user?.email}</p>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => {
-                  setNameDraft(me?.user?.displayName ?? "");
-                  setAvatarError("");
-                  setAvatarMessage("");
-                  setNameError("");
-                  setEditOpen(true);
-                }}>
-                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                  Edit profil
-                </Button>
-              </div>
-              <dl className="mt-5 grid gap-3 border-t border-row-divider pt-4 sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs font-medium uppercase tracking-wider text-ink-3">Keluarga</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">{me?.household?.name || "-"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium uppercase tracking-wider text-ink-3">Peran</dt>
-                  <dd className="mt-1 text-sm font-medium text-ink">{me?.role === "OWNER" ? "Pemilik keluarga" : "Anggota"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-medium uppercase tracking-wider text-ink-3">Status</dt>
-                  <dd className="mt-1 text-sm font-medium text-green">{me?.status === "APPROVED" ? "Aktif" : me?.status}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-          {nameMessage || avatarMessage ? (
-            <p role="status" className="mt-4 text-sm text-green">{nameMessage || avatarMessage}</p>
-          ) : null}
-        </Card>
-
-        <Card>
-          <ThemeControl />
-        </Card>
-
-        <Card>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-3">
-            Pengaturan akun
-          </p>
-          <nav aria-label="Menu profil" className="divide-y divide-row-divider">
-            <Link
-              href="/family"
-              className="flex min-h-12 items-center justify-between gap-3 py-2 text-ink"
-            >
-              <span className="flex items-center gap-3">
-                <Users className="h-4 w-4 text-blue" aria-hidden="true" />
-                <span className="font-medium">Keluarga</span>
-              </span>
-              <ChevronRight className="h-4 w-4 text-ink-3" aria-hidden="true" />
-            </Link>
-          </nav>
-        </Card>
-
-        <Button
-          variant="secondary"
-          onClick={handleLogout}
-          isLoading={loggingOut}
-          className="w-full"
-        >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          Keluar
-        </Button>
-
-        {editOpen ? (
-          <div
-            className="fixed inset-0 z-[70] flex items-end justify-center bg-scrim/40 p-0 sm:items-center sm:p-4"
-            role="presentation"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setEditOpen(false);
-            }}
-          >
-            <div
-              ref={editDialogRef}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="edit-profile-title"
-              className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 id="edit-profile-title" className="text-lg font-semibold text-ink">Edit profil</h2>
-                  <p className="mt-1 text-sm text-ink-3">Perbarui nama dan foto profilmu.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEditOpen(false)}
-                  aria-label="Tutup edit profil"
-                  className="flex h-10 w-10 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <form onSubmit={saveName} className="mt-5 space-y-3">
-                <label htmlFor="profile-name" className="block text-sm font-medium text-ink-2">Nama yang ditampilkan</label>
-                <input
-                  id="profile-name"
-                  autoFocus
-                  autoComplete="name"
-                  maxLength={60}
-                  required
-                  value={nameDraft}
-                  onChange={(event) => setNameDraft(event.target.value)}
-                  className="min-h-12 w-full rounded-2xl border border-input-border bg-card px-4 text-base text-ink outline-none focus:border-blue focus:ring-4 focus:ring-blue/15"
-                />
-                <div className="flex justify-end">
-                  <Button type="submit" isLoading={nameSaving} loadingLabel="Menyimpan nama">
-                    Simpan nama
-                  </Button>
-                </div>
-              </form>
-
-              <div className="mt-6 border-t border-row-divider pt-5">
-                <p className="text-sm font-semibold text-ink">Foto profil</p>
-                <p className="mt-1 text-xs text-ink-3">Upload foto sendiri atau pilih avatar.</p>
-                <label className="mt-3 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover">
-                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                  {avatarSaving ? "Mengunggah..." : "Upload foto"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    disabled={avatarSaving || presetSaving !== null}
-                    onChange={saveAvatar}
-                  />
-                </label>
-                <div className="mt-4 grid grid-cols-4 gap-3">
-                  {AVATAR_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => void choosePreset(preset)}
-                      disabled={presetSaving !== null || avatarSaving}
-                      aria-label={`Pilih avatar ${preset.label}`}
-                      className="rounded-2xl p-1 outline-none transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-                    >
-                      <Image
-                        src={`/api/profile/avatar?preset=${encodeURIComponent(preset.id)}`}
-                        alt=""
-                        width={72}
-                        height={72}
-                        unoptimized
-                        loading="lazy"
-                        className={`aspect-square rounded-full ${preset.tone}`}
-                      />
-                      <span className="mt-1 block text-[11px] font-medium text-ink-2">{preset.label}</span>
-                    </button>
-                  ))}
-                </div>
-                {nameError || avatarError ? <p role="alert" className="mt-3 text-sm text-danger">{nameError || avatarError}</p> : null}
-              </div>
-
-              <div className="mt-6 border-t border-row-divider pt-5">
-                <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-blue" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-ink">Ganti kata sandi</h3>
-                </div>
-                <p className="mt-1 text-xs text-ink-3">Kosongkan semua kolom jika tidak ingin mengganti kata sandi.</p>
-                <form onSubmit={savePassword} className="mt-3 space-y-3">
-                  <label className="block text-sm font-medium text-ink-2" htmlFor="current-password">Kata sandi saat ini</label>
-                  <input id="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} className="min-h-11 w-full rounded-2xl border border-input-border bg-card px-4 text-base text-ink outline-none focus:border-blue focus:ring-4 focus:ring-blue/15" />
-                  <label className="block text-sm font-medium text-ink-2" htmlFor="new-password">Kata sandi baru</label>
-                  <input id="new-password" type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="min-h-11 w-full rounded-2xl border border-input-border bg-card px-4 text-base text-ink outline-none focus:border-blue focus:ring-4 focus:ring-blue/15" />
-                  <label className="block text-sm font-medium text-ink-2" htmlFor="confirm-password">Ulangi kata sandi baru</label>
-                  <input id="confirm-password" type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="min-h-11 w-full rounded-2xl border border-input-border bg-card px-4 text-base text-ink outline-none focus:border-blue focus:ring-4 focus:ring-blue/15" />
-                  <p className="text-xs text-ink-3">Minimal 8 karakter. Perangkat lain akan diminta masuk kembali.</p>
-                  {passwordError ? <p role="alert" className="text-sm text-danger">{passwordError}</p> : null}
-                  {passwordMessage ? <p role="status" className="text-sm text-green">{passwordMessage}</p> : null}
-                  <div className="flex justify-end">
-                    <Button type="submit" isLoading={passwordSaving} loadingLabel="Menyimpan kata sandi">
-                      Simpan kata sandi
-                    </Button>
-                  </div>
-                </form>
+              <h2 className="truncate text-xl font-bold text-ink">{displayName}</h2>
+              <p className="mt-0.5 break-words text-sm text-ink-2">{me?.user?.email}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {roleLabel ? (
+                  <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-mint px-3 text-xs font-semibold text-green">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    {roleLabel}
+                  </span>
+                ) : null}
+                {statusLabel ? (
+                  <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-surface-subtle px-3 text-xs font-semibold text-ink-2">
+                    <span className="h-2 w-2 rounded-full bg-green" aria-hidden="true" />
+                    {statusLabel}
+                  </span>
+                ) : null}
               </div>
             </div>
           </div>
-        ) : null}
+        </Card>
+
+        <ProfileSection title="Informasi pribadi" icon={User}>
+          <SettingsRow
+            label="Nama"
+            value={displayName}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setNameOpen(true)}>
+                Ubah
+              </Button>
+            }
+          />
+          <SettingsRow
+            label="Email"
+            value={me?.user?.email}
+            hint="Tidak dapat diubah"
+          />
+          <SettingsRow
+            label="Keluarga"
+            value={me?.household?.name ?? "Belum ada keluarga"}
+            href="/family"
+            actionLabel="Buka"
+          />
+        </ProfileSection>
+
+        <ProfileSection title="Keamanan" icon={ShieldCheck}>
+          <SettingsRow
+            label="Kata sandi"
+            value="••••••••"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setPasswordOpen(true)}>
+                Ganti
+              </Button>
+            }
+          />
+          <SettingsRow
+            label="Keluar"
+            icon={LogOut}
+            tone="danger"
+            value="Perlu masuk lagi untuk memakai aplikasi."
+            action={
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => setLogoutOpen(true)}
+              >
+                Keluar
+              </Button>
+            }
+          />
+        </ProfileSection>
+
+        <ProfileSection title="Tampilan" icon={Sun}>
+          <SettingsRow
+            label="Tema"
+            value={THEME_LABELS[themePreference]}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setThemeOpen(true)}>
+                Ubah
+              </Button>
+            }
+          />
+        </ProfileSection>
       </div>
+
+      {nameOpen ? (
+        <EditNameSheet
+          open
+          initialName={displayName}
+          onClose={() => setNameOpen(false)}
+          onSaved={(nextName) => {
+            setMe((current) =>
+              current
+                ? { ...current, user: { ...current.user, displayName: nextName } }
+                : current,
+            );
+            setNameOpen(false);
+            setToast({ tone: "success", message: "Nama berhasil diperbarui." });
+          }}
+        />
+      ) : null}
+
+      {avatarOpen ? (
+        <EditAvatarSheet
+          open
+          name={displayName}
+          avatarUrl={avatarSrc}
+          onClose={() => setAvatarOpen(false)}
+          onSaved={(nextAvatarUrl) => {
+            setMe((current) =>
+              current
+                ? { ...current, user: { ...current.user, avatarUrl: nextAvatarUrl } }
+                : current,
+            );
+            window.dispatchEvent(
+              new CustomEvent("profile-avatar-updated", { detail: { avatarUrl: nextAvatarUrl } }),
+            );
+            setAvatarVersion((version) => version + 1);
+            setAvatarOpen(false);
+            setToast({ tone: "success", message: "Foto profil diperbarui." });
+          }}
+        />
+      ) : null}
+
+      {passwordOpen ? (
+        <ChangePasswordSheet
+          open
+          onClose={() => setPasswordOpen(false)}
+          onSaved={() => {
+            setPasswordOpen(false);
+            setToast({
+              tone: "success",
+              message: "Kata sandi diperbarui. Perangkat lain perlu masuk kembali.",
+            });
+          }}
+        />
+      ) : null}
+
+      {themeOpen ? (
+        <ProfileSheet
+          open
+          title="Pilihan tema"
+          description="Berlaku untuk semua halaman aplikasi. Perubahan langsung tersimpan."
+          onClose={() => setThemeOpen(false)}
+          footer={(close) => (
+            <Button variant="secondary" className="w-full" onClick={close}>
+              Tutup
+            </Button>
+          )}
+        >
+          <ThemeControl />
+        </ProfileSheet>
+      ) : null}
+
+      <ConfirmActionDialog
+        open={logoutOpen}
+        title="Keluar dari akun ini?"
+        description="Kamu perlu masuk lagi untuk membuka data keuangan keluarga."
+        confirmLabel="Keluar"
+        tone="danger"
+        busy={loggingOut}
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={handleLogout}
+      />
+
+      {toast ? (
+        <ProfileToast
+          key={`${toast.tone}-${toast.message}`}
+          message={toast.message}
+          tone={toast.tone}
+          onDismiss={() => setToast(null)}
+        />
+      ) : null}
     </AppShell>
   );
 }
 
-type AvatarPreset = { id: string; label: string; emoji: string; tone: string };
-
-const AVATAR_PRESETS: AvatarPreset[] = [
-  { id: "leaf", label: "Daun", emoji: "🌿", tone: "bg-mint" },
-  { id: "finny", label: "Finny", emoji: "😊", tone: "bg-blue-tint" },
-  { id: "ocean", label: "Ombak", emoji: "🌊", tone: "bg-blue-wash" },
-  { id: "sun", label: "Matahari", emoji: "☀️", tone: "bg-warning-bg" },
-  { id: "woman", label: "Wanita", emoji: "👩", tone: "bg-pink-50" },
-  { id: "man", label: "Pria", emoji: "👨", tone: "bg-blue-50" },
-  { id: "boy", label: "Anak laki-laki", emoji: "👦", tone: "bg-sky-50" },
-  { id: "girl", label: "Anak perempuan", emoji: "👧", tone: "bg-purple-50" },
-];
-
+function withVersion(url: string | null, version: number): string | null {
+  if (!url) return null;
+  if (version === 0) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}v=${version}`;
+}

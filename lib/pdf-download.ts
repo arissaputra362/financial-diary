@@ -1,12 +1,30 @@
 /**
- * Open a generated PDF immediately instead of leaving the user with a file to
- * find in their Downloads folder.
+ * Open or save a generated PDF without sending the user through a file manager
+ * first.
  *
  * Phones often block a popup opened after the awaited PDF build. When that
- * happens, navigate the current tab instead: mobile browsers hand the blob to
- * their built-in PDF viewer, and the Back button returns to the app. Desktop
- * keeps the previous download fallback so it never replaces the page.
+ * happens, openPdfBlob navigates the current tab instead: mobile browsers hand
+ * the blob to their built-in PDF viewer, and the Back button returns to the
+ * app. Desktop keeps a download fallback so it never replaces the page.
  */
+
+function saveBlob(url: string, filename: string): void {
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
+/** Save the PDF with its proper filename, including on phones. */
+export function downloadPdfBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  saveBlob(url, filename);
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export async function openPdfBlob(blob: Blob, filename: string): Promise<void> {
   const url = URL.createObjectURL(blob);
   const revokeLater = () => window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -34,11 +52,6 @@ export async function openPdfBlob(blob: Blob, filename: string): Promise<void> {
     return;
   }
 
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+  saveBlob(url, filename);
   revokeLater();
 }

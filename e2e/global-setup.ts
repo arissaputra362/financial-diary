@@ -17,6 +17,7 @@ export default async function globalSetup(): Promise<void> {
     for (const path of [
       "/",
       "/home",
+      "/assets",
       "/budget",
       "/wallet",
       "/transactions",

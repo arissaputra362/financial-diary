@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Coins, House, PiggyBank, Plus, Receipt, Target, User, Users, Wallet } from "@phosphor-icons/react";
+import { Coins, House, PiggyBank, Plus, Receipt, User, Users, Wallet } from "@phosphor-icons/react";
 import { Sprout } from "lucide-react";
 import { requestTransactionAddIntent } from "@/lib/transaction-add-intent";
 import { cn } from "@/lib/utils";
@@ -22,9 +22,8 @@ const navItems = [
   { href: "/transactions", label: "Aktivitas", icon: Receipt, matchPrefix: "/transactions" },
   { href: "/wallet", label: "Wallet", icon: Wallet },
   { href: "/budget", label: "Budget", icon: PiggyBank },
-  { href: "/gold", label: "Emas", icon: Coins },
+  { href: "/assets", label: "Aset", icon: Coins },
   { href: "/family", label: "Keluarga", icon: Users },
-  { href: "/goals", label: "Tabungan", icon: Target },
 ] as const;
 
 function isNavItemActive(pathname: string, href: string, matchPrefix?: string): boolean {

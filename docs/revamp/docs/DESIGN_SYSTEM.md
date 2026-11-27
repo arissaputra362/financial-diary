@@ -161,8 +161,8 @@ The application now uses the following semantic values in `app/globals.css`. The
 
 | Dark token | Value | Usage |
 |---|---|---|
-| `canvas` | `#08140E` | App canvas |
-| `card` | `#0F2218` | Cards and sheets |
+| `canvas` | `#0B0F0D` | App canvas |
+| `card` | `#141917` | Cards and sheets |
 | `surface-subtle` | `#13291E` | Secondary wells |
 | `primary` | `#16764F` | Solid primary buttons |
 | `primary-text` | `#4ADE80` | Green text and icons |
@@ -177,7 +177,7 @@ The application now uses the following semantic values in `app/globals.css`. The
 
 Documented adjustments:
 - `ink-3` is `#5F6E65` instead of `#68776E` so 12 px helper text reaches about 5.0:1 on the canvas.
-- The dark canvas is `#08140E` and cards are `#0F2218` for a calmer night surface.
+- The dark canvas is `#0B0F0D` and cards are `#141917` for a calmer night surface.
 - Expense bars use `#D95E54`; expense text uses the darker `#B91C1C` so small labels pass AA.
 - Hero secondary labels use white at 90% opacity or dark translucent chips, never white/75, white/80, or white/85 on green.
 
@@ -189,5 +189,6 @@ Documented adjustments:
 | Budget | Not started; needs a category-budget decision | n/a |
 | Aktivitas | Not started; data and filters exist | n/a |
 | Wallet | Not started; data and wallet management exist | n/a |
+| Profil | Implemented; light/dark at 390 and 1440 | `docs/revamp/screenshots/profile/` |
 
 Home deliberately shows the household balance as the hero and the personal balance as a separate amount. The two scopes are never summed. The monthly summary is shared scope, and the recent list keeps all scopes so personal rows remain visible.

@@ -1,15 +1,20 @@
 "use client";
 
 import { useRef, type KeyboardEvent } from "react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedOption<T extends string> {
   value: T;
   label: string;
+  /** Optional leading icon; text remains the accessible label. */
+  icon?: LucideIcon;
   /** Disabled options stay readable but cannot be selected (AC-F7-7). */
   disabled?: boolean;
   /** Plain-language reason; the caller renders the visible explanation. */
   disabledReason?: string;
+  id?: string;
+  ariaControls?: string;
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -92,12 +97,14 @@ export function SegmentedControl<T extends string>({
         return (
           <button
             key={option.value}
+            id={option.id}
             ref={(node) => {
               optionRefs.current[index] = node;
             }}
             type="button"
             role="tab"
             aria-selected={selected}
+            aria-controls={option.ariaControls}
             aria-disabled={option.disabled || undefined}
             disabled={option.disabled}
             title={option.disabled ? option.disabledReason : undefined}
@@ -105,7 +112,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => selectAt(index)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
-              "min-h-11 flex-1 rounded-full px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 sm:flex-none",
+              "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 sm:flex-none",
               variant === "navy"
                 ? "focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-navy"
                 : "focus-visible:ring-blue focus-visible:ring-offset-2 focus-visible:ring-offset-blue-wash",
@@ -122,6 +129,9 @@ export function SegmentedControl<T extends string>({
                   : "cursor-not-allowed text-ink-2 hover:text-ink-2"),
             )}
           >
+            {option.icon ? (
+              <option.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : null}
             {option.label}
           </button>
         );

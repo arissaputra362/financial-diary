@@ -2,7 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
-import { cn } from "@/lib/utils";
+import {
+  SegmentedControl,
+  type SegmentedOption,
+} from "@/components/ui/SegmentedControl";
 import {
   getServerThemePreference,
   readThemePreference,
@@ -11,66 +14,46 @@ import {
   type ThemePreference,
 } from "@/lib/theme";
 
-const options: ReadonlyArray<{
-  value: ThemePreference;
-  label: string;
-  Icon: typeof Monitor;
-}> = [
-  { value: "system", label: "Sistem", Icon: Monitor },
-  { value: "light", label: "Terang", Icon: Sun },
-  { value: "dark", label: "Gelap", Icon: Moon },
+export const THEME_LABELS: Record<ThemePreference, string> = {
+  system: "Sistem",
+  light: "Terang",
+  dark: "Gelap",
+};
+
+const options: ReadonlyArray<SegmentedOption<ThemePreference>> = [
+  { value: "system", label: THEME_LABELS.system, icon: Monitor },
+  { value: "light", label: THEME_LABELS.light, icon: Sun },
+  { value: "dark", label: THEME_LABELS.dark, icon: Moon },
 ];
 
-export function ThemeControl() {
-  const preference = useSyncExternalStore(
+/** Current saved/preferred theme, shared by the settings row and its sheet. */
+export function useThemePreference(): ThemePreference {
+  return useSyncExternalStore(
     subscribeThemePreference,
     readThemePreference,
     getServerThemePreference,
   );
+}
 
-  const choosePreference = (nextPreference: ThemePreference) => {
-    setThemePreference(nextPreference);
-  };
+/**
+ * Theme sheet body. Selection saves immediately; there is no Save button.
+ * Uses the shared SegmentedControl so keyboard behavior matches other pages.
+ */
+export function ThemeControl() {
+  const preference = useThemePreference();
 
   return (
-    <section aria-labelledby="theme-control-title">
-      <div className="mb-3 flex items-center gap-2">
-        <Sun className="h-4 w-4 text-green" aria-hidden="true" />
-        <h2 id="theme-control-title" className="font-semibold text-ink">
-          Tampilan
-        </h2>
-      </div>
-      <p id="theme-control-description" className="mb-3 text-sm text-ink-2">
-        Pilih mode untuk semua halaman aplikasi.
+    <div className="space-y-3">
+      <SegmentedControl
+        label="Pilihan tema"
+        value={preference}
+        options={options}
+        onChange={setThemePreference}
+      />
+      <p className="text-sm text-ink-2">
+        Sistem mengikuti pengaturan perangkatmu. Pilihan lain hanya mengubah
+        aplikasi ini.
       </p>
-      <div
-        role="group"
-        aria-label="Mode tampilan"
-        aria-describedby="theme-control-description"
-        className="grid grid-cols-3 gap-1 rounded-xl bg-blue-wash p-1"
-      >
-        {options.map(({ value, label, Icon }) => {
-          const selected = preference === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => choosePreference(value)}
-              className={cn(
-                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 text-sm font-semibold transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-blue-wash",
-                selected
-                  ? "bg-card text-ink shadow-sm"
-                  : "text-ink-2 hover:bg-card/60 hover:text-ink",
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </section>
+    </div>
   );
 }

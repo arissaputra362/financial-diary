@@ -15,6 +15,7 @@ export interface UndoToastProps {
   Floating pill shown right after a soft delete (design 03 §4.2). The server
   already committed the delete; Undo triggers the separate restore call. The
   countdown is announced politely and the Undo control is keyboard reachable.
+  Tutup notifikasi ≥44 x 44 (SAV-17).
 */
 export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }: UndoToastProps) {
   const [remaining, setRemaining] = useState(seconds);
@@ -56,7 +57,7 @@ export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }:
         type="button"
         onClick={onDismiss}
         aria-label="Tutup notifikasi"
-        className="flex h-11 w-8 items-center justify-center rounded-full text-on-dark-muted hover:bg-white/10"
+        className="flex h-11 w-11 items-center justify-center rounded-full text-on-dark-muted hover:bg-white/10"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

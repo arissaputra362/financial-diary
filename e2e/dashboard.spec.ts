@@ -70,7 +70,7 @@ test.describe("navigation per breakpoint (AC-F2-10, AC-VIS-3)", () => {
             { name: "Aktivitas", href: "/transactions" },
             { name: "Wallet", href: "/wallet" },
             { name: "Budget", href: "/budget" },
-            { name: "Emas", href: "/gold" },
+            { name: "Aset", href: "/assets" },
             { name: "Keluarga", href: "/family" },
             { name: "Tambah transaksi", href: "/transactions?add=1" },
             { name: "Buka profil kamu", href: "/profile" },
@@ -92,7 +92,7 @@ test.describe("navigation per breakpoint (AC-F2-10, AC-VIS-3)", () => {
       const moreMenu = page.getByRole("navigation", { name: "Navigasi utama" }).getByLabel("Menu lainnya");
       for (const item of [
         { name: "Budget", href: "/budget" },
-        { name: "Emas", href: "/gold" },
+        { name: "Aset", href: "/assets" },
         { name: "Keluarga", href: "/family" },
         { name: "Profil", href: "/profile" },
       ]) {

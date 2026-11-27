@@ -145,10 +145,12 @@ The Owner has access to a dedicated **Keluarga** tab in the navigation.
 
 ## 5. Profile page (`/profile`)
 
-A minimal page reachable from the avatar. It shows:
-- Display name.
-- Family name.
-- Membership status (e.g. `Anggota`, `Pemilik keluarga`).
-- A single `[ Keluar ]` button (logout).
+Reachable from the navigation. The page is an identity card plus three settings sections; each editing task opens its own sheet.
 
-No extra configuration and no destructive account actions in the MVP.
+- **Identity card:** avatar 64px with a camera button (opens Ganti foto), display name, email, role chip (Pemilik keluarga / Anggota), and status chip (Aktif).
+- **Informasi pribadi:** Nama with an "Ubah" action, Email marked "Tidak dapat diubah" (read-only, non-focusable, no fake control), and Keluarga showing the family name and linking to `/family` with "Buka".
+- **Keamanan:** Kata sandi with a "Ganti" action, and a danger row "Keluar" with a danger button that asks for confirmation before signing out.
+- **Tampilan:** a "Tema" row that shows the active choice and opens a "Pilihan tema" sheet with the Sistem / Terang / Gelap segmented control. Selection saves immediately.
+- **Sheets:** Ubah nama, Ganti foto (upload JPG/PNG/WebP up to 2 MB plus presets), and Ganti kata sandi. Every save closes its sheet and shows one toast; a failed load shows an error card with "Coba lagi".
+
+No destructive account actions in the MVP. Design detail: `docs/design/07-profile.md`; spec: `docs/spec/feat-profile-ui.md`.

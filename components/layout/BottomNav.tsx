@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Coins, House, PiggyBank, Plus, Receipt, SquaresFour, Target, User, Users, Wallet, type IconProps } from "@phosphor-icons/react";
+import { Coins, House, PiggyBank, Plus, Receipt, SquaresFour, User, Users, Wallet, type IconProps } from "@phosphor-icons/react";
 import type { ComponentType } from "react";
 import { requestTransactionAddIntent } from "@/lib/transaction-add-intent";
 import { cn } from "@/lib/utils";
 import { AvatarPreview } from "@/components/profile/AvatarPreview";
+import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 
 type NavItem = {
   href: string;
@@ -23,16 +24,15 @@ function isNavItemActive(pathname: string, item: NavItem): boolean {
 
 const primaryItems: NavItem[] = [
   { href: "/home", label: "Beranda", icon: House },
-  { href: "/budget", label: "Budget", icon: PiggyBank },
+  { href: "/wallet", label: "Wallet", icon: Wallet },
   { href: "/transactions?add=1", label: "Tambah", icon: Plus },
   { href: "/transactions", label: "Aktivitas", icon: Receipt, matchPrefix: "/transactions" },
 ];
 
 const moreItems: NavItem[] = [
-  { href: "/wallet", label: "Wallet", icon: Wallet },
-  { href: "/gold", label: "Emas", icon: Coins },
+  { href: "/budget", label: "Budget", icon: PiggyBank },
+  { href: "/assets", label: "Aset", icon: Coins },
   { href: "/family", label: "Keluarga", icon: Users },
-  { href: "/goals", label: "Tabungan", icon: Target },
   { href: "/profile", label: "Profil", icon: User },
 ];
 
@@ -44,8 +44,34 @@ export function BottomNav() {
     open: false,
   });
   const [profile, setProfile] = useState<{ displayName: string; avatarUrl: string | null } | null>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
   const moreOpen = moreState.pathname === pathname && moreState.open;
   const moreIsActive = moreItems.some((item) => isNavItemActive(pathname, item));
+
+  /*
+    The menu is scoped to the pathname it was opened on. A route change makes
+    `moreOpen` false without an effect, so navigation never leaves a stale sheet
+    over the new page.
+  */
+  const setMoreOpen = useCallback(
+    (next: boolean | ((open: boolean) => boolean)) => {
+      setMoreState((current) => {
+        const currentOpen = current.pathname === pathname && current.open;
+        const nextOpen = typeof next === "function" ? next(currentOpen) : next;
+        return { pathname, open: nextOpen };
+      });
+    },
+    [pathname],
+  );
+
+  const closeMore = useCallback(() => {
+    setMoreOpen(false);
+    moreButtonRef.current?.focus();
+  }, [setMoreOpen]);
+
+  useDialogFocusTrap(moreOpen, moreMenuRef, closeMore);
 
   useEffect(() => {
     let active = true;
@@ -72,19 +98,6 @@ export function BottomNav() {
     };
   }, []);
 
-  /*
-    The menu is scoped to the pathname it was opened on. A route change makes
-    `moreOpen` false without an effect, so navigation never leaves a stale sheet
-    over the new page.
-  */
-  const setMoreOpen = (next: boolean | ((open: boolean) => boolean)) => {
-    setMoreState((current) => {
-      const currentOpen = current.pathname === pathname && current.open;
-      const nextOpen = typeof next === "function" ? next(currentOpen) : next;
-      return { pathname, open: nextOpen };
-    });
-  };
-
   const openAddIntent = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (pathname !== "/transactions") return;
     event.preventDefault();
@@ -100,7 +113,7 @@ export function BottomNav() {
         <button
           type="button"
           aria-label="Tutup menu lainnya"
-          onClick={() => setMoreOpen(false)}
+          onClick={closeMore}
           className="modal-overlay fixed inset-0 z-30 bg-black/10 md:hidden"
         />
       ) : null}
@@ -138,10 +151,11 @@ export function BottomNav() {
         })}
 
         <button
+          ref={moreButtonRef}
           type="button"
           aria-label="Lainnya"
           aria-expanded={moreOpen}
-          aria-controls="mobile-more-menu"
+          aria-controls={moreOpen ? "mobile-more-menu" : undefined}
           onClick={() => setMoreOpen((open) => !open)}
           className={cn(
             "flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors",
@@ -156,6 +170,7 @@ export function BottomNav() {
 
         {moreOpen ? (
           <div
+            ref={moreMenuRef}
             id="mobile-more-menu"
             aria-label="Menu lainnya"
             className="modal-panel absolute bottom-full right-0 z-50 mb-3 w-52 rounded-2xl border border-white/10 bg-navy p-2 text-white shadow-xl"
@@ -171,7 +186,7 @@ export function BottomNav() {
                   aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-white/10",
-                    isActive && "bg-mint text-green",
+                    isActive && "bg-mint font-semibold text-green",
                   )}
                 >
                   {item.href === "/profile" && profile ? (

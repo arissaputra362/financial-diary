@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAnimatedClose } from "@/hooks/useAnimatedClose";
 import { apiRequest } from "@/lib/api-client";
-import { openPdfBlob } from "@/lib/pdf-download";
+import { downloadPdfBlob, openPdfBlob } from "@/lib/pdf-download";
 import { currentMonthKey, formatDateLabel, monthKeyLabel, todayJakarta, toJakartaDateOnly } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,7 @@ import {
 } from "./reportDetail";
 
 export type ReportScope = "all" | "shared" | "personal";
+type PdfAction = "open" | "download";
 
 export interface MonthlyReportProps {
   month: string;
@@ -125,6 +126,7 @@ export function MonthlyReport({
     rows: TransactionDTO[];
   } | null>(null);
   const printAbortRef = useRef<AbortController | null>(null);
+  const lastPdfActionRef = useRef<PdfAction>("open");
 
   const available = scopeWallets(wallets, scope);
   const hasPersonalWallet = wallets.some((wallet) => wallet.scope === "PERSONAL");
@@ -314,7 +316,10 @@ export function MonthlyReport({
         )
       : null;
 
-  const prepareLedger = async (exportAfter = false) => {
+  const prepareLedger = async (action: PdfAction | null = null) => {
+    if (action) {
+      lastPdfActionRef.current = action;
+    }
     if (preparing || !data) return;
     const key = printKey;
     setPrintRun({ key, report: data, status: "preparing", rows: [] });
@@ -374,7 +379,8 @@ export function MonthlyReport({
 
     setPrintRun({ key, report: data, status: "ready", rows });
 
-    if (exportAfter) {
+    const exportAfter = Boolean(action);
+    if (exportAfter && action) {
       await exportPdf({
         report: data,
         ledger: buildReportHistoricalLedger(
@@ -383,6 +389,7 @@ export function MonthlyReport({
           data,
           walletIds.length ? selectedWallets : available,
         ),
+        action,
       });
     }
   };
@@ -395,9 +402,11 @@ export function MonthlyReport({
   const exportPdf = async (payload?: {
     report: MonthlyReportDTO;
     ledger: ReportLedgerRow[];
+    action?: PdfAction;
   }) => {
     const report = payload?.report ?? data;
     const ledger = payload?.ledger ?? historicalLedger;
+    const action = payload?.action ?? lastPdfActionRef.current;
     if (!report || !ledger || exporting) return;
     setExporting(true);
     setExportError(null);
@@ -416,7 +425,11 @@ export function MonthlyReport({
         scopeLabel,
         walletLabel,
       });
-      await openPdfBlob(blob, filename);
+      if (action === "download") {
+        downloadPdfBlob(blob, filename);
+      } else {
+        await openPdfBlob(blob, filename);
+      }
     } catch (error) {
       if ((error as DOMException | undefined)?.name !== "AbortError") {
         setExportError("PDF belum bisa dibuat. Coba lagi.");
@@ -433,7 +446,7 @@ export function MonthlyReport({
       void exportPdf();
       return;
     }
-    void prepareLedger(true);
+    void prepareLedger("open");
   };
 
   return (
@@ -470,7 +483,7 @@ export function MonthlyReport({
             PDF belum bisa disiapkan.{" "}
             <button
               type="button"
-              onClick={() => void prepareLedger(true)}
+              onClick={() => void prepareLedger(lastPdfActionRef.current)}
               className="min-h-11 rounded-full px-2 text-sm font-semibold text-green hover:bg-mint"
             >
               Coba lagi
