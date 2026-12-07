@@ -73,14 +73,17 @@ export function AddTransactionSheet({ open, initialMode = "manual", initialType 
         tabIndex={-1}
         aria-labelledby="add-transaction-title"
         className={cn(
-          "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
+          "max-h-[calc(100dvh-1rem)] w-full max-w-[40rem] overflow-y-auto rounded-t-3xl border border-card-border bg-card p-4 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-6",
           closing && "modal-closing-panel",
         )}
       >
-        <div className="flex items-center justify-between">
-          <h2 id="add-transaction-title" className="text-lg font-semibold tracking-tight text-ink">
-            Tambah transaksi
-          </h2>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="add-transaction-title" className="text-lg font-semibold tracking-tight text-ink">
+              Tambah transaksi
+            </h2>
+            <p className="mt-1 text-xs text-ink-3">Isi yang utama dulu. Detail lain bisa menyusul.</p>
+          </div>
           <button
             type="button"
             onClick={requestClose}

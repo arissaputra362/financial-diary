@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CircleDollarSign, Wallet as WalletIcon } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  CircleDollarSign,
+  Wallet as WalletIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
@@ -19,6 +24,24 @@ import type { TransactionDTO, TransactionType, WalletDTO, WalletRefDTO } from "@
 import { categoriesForType, CategoryIcon, CATEGORY_LABELS } from "./categories";
 
 const INT32_MAX = 2_147_483_647;
+const LAST_USED_WALLET_KEY = "financial-diary:last-used-wallet-id";
+const LAST_USED_CATEGORY_KEY = "financial-diary:last-used-category";
+
+const readStoredValue = (key: string): string | null => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredValue = (key: string, value: string): void => {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* Local preference write must not affect saved transaction success. */
+  }
+};
 
 export interface ManualEntryFormProps {
   onCreated?: (rows: TransactionDTO[]) => void;
@@ -36,8 +59,11 @@ export interface ManualEntryFormProps {
  */
 export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OUT", onUpdated, onCancel, onSwitchToScan }: ManualEntryFormProps) {
   const initialRowId = initialRow?.id;
+  const isEditing = Boolean(initialRowId);
   const formRef = useRef<HTMLFormElement>(null);
   const initialDate = initialRow ? toJakartaDateOnly(new Date(initialRow.occurredAt)) : todayJakarta();
+  const [lastUsedWalletId, setLastUsedWalletId] = useState<string | null>(null);
+  const [lastUsedCategory, setLastUsedCategory] = useState<string | null>(null);
   const [type, setType] = useState<TransactionType>(initialRow?.type ?? initialType);
   const [amountDigits, setAmountDigits] = useState(initialRow ? String(initialRow.amountMinor) : "");
   const [category, setCategory] = useState<string | null>(initialRow?.category ?? null);
@@ -62,14 +88,56 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(Boolean(initialRow));
+
+  // Read local preferences after hydration so server and first client render match.
+  useEffect(() => {
+    if (initialRowId || initialType === "TRANSFER") return;
+    const frame = window.requestAnimationFrame(() => {
+      const savedWalletId = readStoredValue(LAST_USED_WALLET_KEY);
+      const savedCategory = readStoredValue(LAST_USED_CATEGORY_KEY);
+      setLastUsedWalletId(savedWalletId);
+      if (savedCategory && categoriesForType(initialType).includes(savedCategory)) {
+        setLastUsedCategory(savedCategory);
+        setCategory((current) => current ?? savedCategory);
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [initialRowId, initialType]);
 
   useEffect(() => {
-    if (initialRowId) formRef.current?.querySelector<HTMLInputElement>("#amount")?.focus();
+    const frame = window.requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLInputElement>("#amount")?.focus();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
   }, [initialRowId]);
+
+  useEffect(() => {
+    if (initialRowId || type === "TRANSFER" || !lastUsedWalletId) return;
+
+    let active = true;
+    void apiRequest<{ wallets: WalletDTO[] }>("/api/wallets?view=active")
+      .then((response) => {
+        if (!active || !response.ok) return;
+        const matched = (response.data?.wallets ?? []).find((item) => item.id === lastUsedWalletId);
+        if (!matched) return;
+        setWallet((current) => current ?? matched);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [initialRowId, lastUsedWalletId, type]);
 
   const occurredAt = dateChoice === "today" ? todayJakarta() : dateChoice === "yesterday" ? yesterdayJakarta() : customDate;
   const amountMinor = amountDigits ? Number(amountDigits) : 0;
   const categories = categoriesForType(type);
+  const showWalletLastUsed = !isEditing && type !== "TRANSFER" && Boolean(wallet?.id && lastUsedWalletId && wallet.id === lastUsedWalletId);
+  const showCategoryLastUsed = !isEditing && type !== "TRANSFER" && Boolean(category && lastUsedCategory && category === lastUsedCategory);
+  const detailsExpanded = isEditing || detailsOpen || Boolean(fieldErrors.merchant?.[0] || fieldErrors.note?.[0]);
 
   /** Writes a wallet into the field the picker (or create sheet) was opened for. */
   const bindWallet = (target: "wallet" | "from" | "to" | null, selected: WalletDTO) => {
@@ -91,7 +159,12 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
 
   const changeType = (next: TransactionType) => {
     setType(next);
-    if (next !== "TRANSFER" && category && !categoriesForType(next).includes(category)) {
+    if (!isEditing && next !== "TRANSFER") {
+      setCategory((current) => {
+        if (current && categoriesForType(next).includes(current)) return current;
+        return lastUsedCategory && categoriesForType(next).includes(lastUsedCategory) ? lastUsedCategory : null;
+      });
+    } else if (next !== "TRANSFER" && category && !categoriesForType(next).includes(category)) {
       setCategory(null);
     }
     setFieldErrors({});
@@ -167,6 +240,10 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         setFormError(response.data?.error?.message ?? "Transaksi belum tersimpan. Coba lagi.");
         return;
       }
+      if (!initialRow && type !== "TRANSFER" && wallet?.id && category) {
+        writeStoredValue(LAST_USED_WALLET_KEY, wallet.id);
+        writeStoredValue(LAST_USED_CATEGORY_KEY, category);
+      }
       if (initialRow) {
         const updated = response.data?.transactions?.[0];
         if (!updated) {
@@ -186,7 +263,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
 
   return (
     <>
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-5 overflow-x-hidden">
       <fieldset>
         <legend className="text-xs font-medium uppercase tracking-wider text-ink-2">
           Jenis transaksi <span className="text-danger" aria-hidden="true">*</span>
@@ -243,7 +320,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
       </Field>
 
       {type === "TRANSFER" ? (
-        <>
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
           <WalletField
             label="Dari dompet"
             wallet={fromWallet}
@@ -256,21 +333,31 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
             error={fieldErrors.toWalletId?.[0]}
             onPick={() => setPickerTarget("to")}
           />
-        </>
+        </div>
       ) : (
         <WalletField
           label={type === "MONEY_IN" ? "Ke dompet" : "Dari dompet"}
           wallet={wallet}
           error={fieldErrors.walletId?.[0]}
+          hint={showWalletLastUsed ? "Terakhir dipakai" : undefined}
+          isLastUsed={showWalletLastUsed}
           onPick={() => setPickerTarget("wallet")}
         />
       )}
 
       {type !== "TRANSFER" ? (
         <fieldset>
-          <legend className="text-xs font-medium uppercase tracking-wider text-ink-2">
-            Kategori <span className="text-danger" aria-hidden="true">*</span>
-          </legend>
+          <legend className="sr-only">Kategori</legend>
+          <div className="flex items-center justify-between gap-2">
+            <span aria-hidden="true" className="text-xs font-medium uppercase tracking-wider text-ink-2">
+              Kategori <span className="text-danger">*</span>
+            </span>
+            {showCategoryLastUsed ? (
+              <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-green">
+                Terakhir dipakai
+              </span>
+            ) : null}
+          </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {categories.map((value) => {
               const selected = category === value;
@@ -282,7 +369,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
                   aria-label={CATEGORY_LABELS[value]}
                   onClick={() => setCategory(value)}
                   className={cn(
-                    "flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-all",
+                    "flex min-h-11 max-w-full items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-all",
                     selected
                       ? "border-brand-green bg-mint text-green"
                       : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
@@ -347,25 +434,71 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         ) : null}
       </fieldset>
 
-      <Input
-        id="merchant"
-        label="Nama toko (opsional)"
-        value={merchant}
-        maxLength={120}
-        error={fieldErrors.merchant?.[0]}
-        placeholder="mis. Pasar Segar"
-        onChange={(event) => setMerchant(event.target.value)}
-      />
+      {isEditing ? (
+        <>
+          <Input
+            id="merchant"
+            label="Nama toko (opsional)"
+            value={merchant}
+            maxLength={120}
+            error={fieldErrors.merchant?.[0]}
+            placeholder="mis. Pasar Segar"
+            onChange={(event) => setMerchant(event.target.value)}
+          />
 
-      <TextArea
-        id="note"
-        label="Catatan (opsional)"
-        value={note}
-        maxLength={500}
-        error={fieldErrors.note?.[0]}
-        placeholder='mis. "Belanja mingguan di pasar"'
-        onChange={(event) => setNote(event.target.value)}
-      />
+          <TextArea
+            id="note"
+            label="Catatan (opsional)"
+            value={note}
+            maxLength={500}
+            error={fieldErrors.note?.[0]}
+            placeholder='mis. "Belanja mingguan di pasar"'
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </>
+      ) : (
+        <>
+          <div className="h-px bg-card-border" />
+          <button
+            id="transaction-details-toggle"
+            type="button"
+            aria-expanded={detailsExpanded}
+            aria-controls="transaction-details-body"
+            onClick={() => setDetailsOpen((current) => !current)}
+            className="flex min-h-11 w-full items-center justify-between rounded-xl px-1 text-left text-sm font-semibold text-ink-2"
+          >
+            <span>
+              Toko dan catatan <span className="text-ink-3">· Opsional</span>
+            </span>
+            {detailsExpanded ? (
+              <ChevronUp className="h-4 w-4 text-ink-3" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-ink-3" aria-hidden="true" />
+            )}
+          </button>
+          <div id="transaction-details-body" className={cn("grid gap-4", detailsExpanded ? "grid" : "hidden", "sm:grid-cols-2")}>
+            <Input
+              id="merchant"
+              label="Nama toko (opsional)"
+              value={merchant}
+              maxLength={120}
+              error={fieldErrors.merchant?.[0]}
+              placeholder="Contoh: Pasar Segar"
+              onChange={(event) => setMerchant(event.target.value)}
+            />
+            <TextArea
+              id="note"
+              label="Catatan (opsional)"
+              value={note}
+              maxLength={500}
+              error={fieldErrors.note?.[0]}
+              placeholder="Tambahkan catatan"
+              rows={2}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </div>
+        </>
+      )}
 
       {formError ? (
         <p role="alert" className="rounded-2xl bg-danger-bg px-4 py-3 text-sm text-danger">
@@ -446,18 +579,25 @@ function WalletField({
   label,
   wallet,
   error,
+  hint,
+  isLastUsed = false,
   onPick,
 }: {
   label: string;
   wallet: Pick<WalletDTO, "id" | "name" | "scope"> | null;
   error?: string;
+  hint?: string;
+  isLastUsed?: boolean;
   onPick: () => void;
 }) {
   return (
     <div>
-      <p className="text-xs font-medium uppercase tracking-wider text-ink-2">
-        {label} <span className="text-danger" aria-hidden="true">*</span>
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium uppercase tracking-wider text-ink-2">
+          {label} <span className="text-danger" aria-hidden="true">*</span>
+        </p>
+        {hint ? <span className="text-[11px] font-semibold text-ink-3">{hint}</span> : null}
+      </div>
       <button
         type="button"
         onClick={onPick}
@@ -470,7 +610,14 @@ function WalletField({
         {wallet ? (
           <span className="flex min-w-0 items-center gap-2">
             <ScopePill scope={wallet.scope} />
-            <span className="truncate text-[15px] font-semibold text-ink">{wallet.name}</span>
+            <span className="min-w-0 truncate text-[15px] font-semibold text-ink">
+              {wallet.name}
+              {isLastUsed ? (
+                <span className="ml-1.5 rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-semibold text-green">
+                  Terakhir
+                </span>
+              ) : null}
+            </span>
           </span>
         ) : (
           <span className="flex items-center gap-2 text-ink-2">
@@ -478,8 +625,8 @@ function WalletField({
             <span className="text-sm">Pilih dompet</span>
           </span>
         )}
-        <span aria-hidden="true" className="text-ink-3">
-          &gt;
+        <span aria-hidden="true" className="text-xs font-semibold text-green">
+          {wallet ? "Ganti" : "Pilih"}
         </span>
       </button>
       {error ? (
