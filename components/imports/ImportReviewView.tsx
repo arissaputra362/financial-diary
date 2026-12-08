@@ -293,7 +293,14 @@ export function ImportReviewView({
             </button>
           </div>
         </div>
-        <div className="h-0.5 w-full bg-row-divider">
+        <div
+          role="progressbar"
+          aria-label="Progres peninjauan draft"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={reviewProgressPct}
+          className="h-1 w-full bg-row-divider"
+        >
           <div
             style={{ width: `${reviewProgressPct}%` }}
             className="h-full bg-brand-green transition-all motion-reduce:transition-none"
@@ -390,8 +397,43 @@ export function ImportReviewView({
           </div>
         </div>
 
-        <div className="space-y-2.5 lg:flex lg:items-center lg:justify-between lg:gap-2.5 lg:space-y-0">
-          <div className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-wrap lg:pb-0" role="group" aria-label="Filter status baris">
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Cari baris mutasi"
+                placeholder="Cari toko atau keterangan..."
+                className="h-11 w-full rounded-xl border border-input-border bg-card pr-10 pl-9 text-xs text-ink placeholder:text-placeholder"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Hapus pencarian baris"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              disabled={isReadOnlyBatch || bulkSelecting || bulkEligibleRowIds.length === 0}
+              onClick={() => void onBulkSelectReady(bulkEligibleRowIds)}
+              className="h-11 shrink-0 whitespace-nowrap rounded-xl border border-card-border bg-surface-subtle px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-card disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {bulkSelecting ? "Memilih..." : "Pilih semua siap"}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter status baris">
             {FILTER_TABS.map(([id, label]) => {
               const active = filter === id;
               return (
@@ -411,41 +453,6 @@ export function ImportReviewView({
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1 sm:w-56">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label="Cari baris mutasi"
-                placeholder="Cari toko atau keterangan..."
-                className="min-h-11 w-full rounded-xl border border-input-border bg-card pr-10 pl-9 text-xs text-ink placeholder:text-placeholder"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Hapus pencarian baris"
-                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 hover:bg-surface-subtle hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              disabled={isReadOnlyBatch || bulkSelecting || bulkEligibleRowIds.length === 0}
-              onClick={() => void onBulkSelectReady(bulkEligibleRowIds)}
-              className="min-h-11 w-full shrink-0 rounded-xl border border-card-border bg-surface-subtle px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-card disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-            >
-              {bulkSelecting ? "Memilih..." : "Pilih semua siap"}
-            </button>
           </div>
         </div>
 
@@ -624,12 +631,12 @@ export function ImportReviewView({
 
                         {isExpanded ? (
                           <div className="space-y-3.5 border-t border-row-divider bg-surface-subtle px-4 py-3.5">
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
                               <div>
                                 <span className="block text-[11px] font-semibold uppercase text-ink-2">
                                   Jenis transaksi
                                 </span>
-                                <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-full border border-card-border bg-card p-1">
+                                <div className="mt-1.5 grid h-11 grid-cols-3 gap-1 rounded-full bg-card ring-1 ring-inset ring-card-border">
                                   {(
                                     [
                                       ["MONEY_OUT", "Keluar"],
@@ -675,7 +682,7 @@ export function ImportReviewView({
                                     disabled={isReadOnlyBatch || isUpdating || row.reviewStatus === "SAVED"}
                                     onClick={() => onOpenTransferWalletPicker(row.id)}
                                     aria-haspopup="dialog"
-                                    className="mt-1.5 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-input-border bg-card px-3 text-left text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="mt-1.5 flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-input-border bg-card px-3 text-left text-xs font-semibold text-ink hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     <span className="truncate">
                                       {targetWalletName ?? "Pilih dompet pasangan"}
@@ -704,7 +711,7 @@ export function ImportReviewView({
                                       if (!event.target.value) return;
                                       void onPatchRow(row.id, { category: event.target.value });
                                     }}
-                                    className="mt-1.5 min-h-11 w-full rounded-xl border border-input-border bg-card px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                                    className="mt-1.5 h-11 w-full rounded-xl border border-input-border bg-card px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     {row.category === null ? (
                                       <option value="" disabled>
@@ -746,7 +753,7 @@ export function ImportReviewView({
                                       void commitMerchantIfChanged(row);
                                     }
                                   }}
-                                  className="mt-1.5 min-h-11 w-full rounded-xl border border-input-border bg-card px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                                  className="mt-1.5 h-11 w-full rounded-xl border border-input-border bg-card px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
                                 />
                               </div>
                             </div>
