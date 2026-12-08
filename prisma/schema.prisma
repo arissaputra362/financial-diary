@@ -46,6 +46,32 @@ enum TransactionType {
 enum TransactionSource {
   MANUAL
   OCR
+  IMPORT
+}
+
+enum ImportBatchStatus {
+  PARSING
+  REVIEW
+  CONFIRMED
+  PARTIAL
+  FAILED
+  EXPIRED
+}
+
+enum ImportDraftRowStatus {
+  READY
+  NEEDS_REVIEW
+  DUPLICATE_CANDIDATE
+  INVALID
+  SKIPPED
+  SAVED
+  SAVE_FAILED
+}
+
+enum ImportDraftRowType {
+  MONEY_IN
+  MONEY_OUT
+  TRANSFER
 }
 
 // Wallet scope is immutable after create (A-36/C-31); the enum is create-only.
@@ -130,6 +156,7 @@ model User {
   customInstitutions     UserCustomInstitution[]
   goldAssetsCreated      GoldAsset[]             @relation("GoldAssetCreatedBy")
   goldAssetsDeleted      GoldAsset[]             @relation("GoldAssetDeletedBy")
+  importBatchesCreated   ImportBatch[]           @relation("ImportBatchCreatedBy")
 
   @@index([email])
   @@map("user")
@@ -160,6 +187,7 @@ model Household {
   budgets          HouseholdBudget[]
   personalBudgets  PersonalBudget[]
   goldAssets       GoldAsset[]
+  importBatches    ImportBatch[]
 
   @@index([ownerUserId])
   @@map("household")
@@ -278,21 +306,26 @@ model Transaction {
   source          TransactionSource
   receiptId       String?           @map("receipt_id") @db.Uuid
   transferGroupId String?           @map("transfer_group_id") @db.Uuid
+  importBatchId   String?           @map("import_batch_id") @db.Uuid
   walletId        String            @map("wallet_id") @db.Uuid
   deletedAt       DateTime?         @map("deleted_at") @db.Timestamptz
   deletedByUserId String?           @map("deleted_by_user_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  household Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy User      @relation("TransactionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  receipt   Receipt?  @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  deletedBy User?     @relation("TransactionDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  wallet    Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  household             Household        @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy             User             @relation("TransactionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receipt               Receipt?         @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  deletedBy             User?            @relation("TransactionDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  wallet                Wallet           @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  importBatch           ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  importDraftDuplicates ImportDraftRow[] @relation("ImportDraftDuplicateTransaction")
+  importDraftSavedRows  ImportDraftRow[] @relation("ImportDraftSavedTransaction")
 
   @@unique([householdId, transferGroupId, type])
   @@index([householdId, deletedAt, occurredAt(sort: Desc)])
   @@index([householdId, walletId, deletedAt, occurredAt(sort: Desc)])
+  @@index([householdId, importBatchId, deletedAt], map: "transaction_household_import_batch_deleted_idx")
   @@map("transaction")
 }
 
@@ -321,8 +354,10 @@ model Wallet {
   createdBy           User                   @relation("WalletCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   archivedBy          User?                  @relation("WalletArchivedBy", fields: [archivedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   officialInstitution BankInstitution?       @relation("WalletOfficialInstitution", fields: [officialInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customInstitution   UserCustomInstitution? @relation("WalletCustomInstitution", fields: [customInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  transactions        Transaction[]
+  customInstitution     UserCustomInstitution? @relation("WalletCustomInstitution", fields: [customInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transactions          Transaction[]
+  importBatches         ImportBatch[]          @relation("ImportBatchSourceWallet")
+  importDraftTargetRows ImportDraftRow[]       @relation("ImportDraftTargetWallet")
 
   @@unique([householdId, systemKey])
   @@unique([householdId, id])
@@ -575,4 +610,72 @@ model GoldPriceFetchState {
   lastError       String?  @map("last_error") @db.VarChar(200)
 
   @@map("gold_price_fetch_state")
+}
+
+// ─── Statement Imports (Kejar Catatan) ────────────────────────────────────────
+
+model ImportBatch {
+  id              String            @id @default(uuid()) @db.Uuid
+  householdId     String            @map("household_id") @db.Uuid
+  createdByUserId String            @map("created_by_user_id") @db.Uuid
+  walletId        String            @map("wallet_id") @db.Uuid
+  fileSha256      String            @map("file_sha256") @db.VarChar(64)
+  mimeType        String            @map("mime_type") @db.VarChar(100)
+  fileSizeBytes   Int               @map("file_size_bytes")
+  sourceFormat    String            @map("source_format") @db.VarChar(16)
+  status          ImportBatchStatus
+  rowCounts       Json              @default("{}") @map("row_counts")
+  checksumSummary Json?             @map("checksum_summary")
+  storageKey      String?           @map("storage_key") @db.VarChar(512)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  expiresAt       DateTime          @map("expires_at") @db.Timestamptz
+  confirmedAt     DateTime?         @map("confirmed_at") @db.Timestamptz
+  undoneAt        DateTime?         @map("undone_at") @db.Timestamptz
+
+  household    Household        @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy    User             @relation("ImportBatchCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  sourceWallet Wallet           @relation("ImportBatchSourceWallet", fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transactions Transaction[]
+  rows         ImportDraftRow[]
+
+  @@unique([householdId, fileSha256], map: "import_batch_household_file_sha256_key")
+  @@index([householdId, status, expiresAt], map: "import_batch_household_status_expires_idx")
+  @@index([householdId, createdAt(sort: Desc)], map: "import_batch_household_created_at_idx")
+  @@map("import_batch")
+}
+
+model ImportDraftRow {
+  id                       String               @id @default(uuid()) @db.Uuid
+  batchId                  String               @map("batch_id") @db.Uuid
+  sourceOrdinal            Int                  @map("source_ordinal")
+  sourceLocation           Json?                @map("source_location")
+  sourceFingerprint        String?              @map("source_fingerprint") @db.VarChar(64)
+  rawData                  Json?                @map("raw_data")
+  occurredAt               DateTime?            @map("occurred_at") @db.Timestamptz
+  amountMinor              Decimal?             @map("amount_minor") @db.Decimal(18, 2)
+  currencyCode             String               @default("IDR") @map("currency_code") @db.Char(3)
+  type                     ImportDraftRowType?
+  category                 String?              @db.VarChar
+  merchant                 String?              @db.VarChar(120)
+  sourceStatus             String?              @map("source_status") @db.VarChar(40)
+  confidence               Decimal?             @db.Decimal(4, 3)
+  targetWalletId           String?              @map("target_wallet_id") @db.Uuid
+  included                 Boolean              @default(false)
+  reviewStatus             ImportDraftRowStatus @map("review_status")
+  reviewStatusBeforeSave   ImportDraftRowStatus? @map("review_status_before_save")
+  duplicateOfTransactionId String?              @map("duplicate_of_transaction_id") @db.Uuid
+  transactionId            String?              @map("transaction_id") @db.Uuid
+  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  batch                  ImportBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  targetWallet           Wallet?      @relation("ImportDraftTargetWallet", fields: [targetWalletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  duplicateOfTransaction Transaction? @relation("ImportDraftDuplicateTransaction", fields: [duplicateOfTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  savedTransaction       Transaction? @relation("ImportDraftSavedTransaction", fields: [transactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([batchId, sourceOrdinal], map: "import_draft_row_batch_ordinal_key")
+  @@index([batchId, reviewStatus, sourceOrdinal], map: "import_draft_row_batch_status_ordinal_idx")
+  @@index([batchId, included, sourceOrdinal], map: "import_draft_row_batch_included_ordinal_idx")
+  @@map("import_draft_row")
 }

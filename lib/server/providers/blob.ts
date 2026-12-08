@@ -6,7 +6,7 @@
   Blob URL.
 */
 
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 
 export interface BlobStore {
   put(bytes: Uint8Array, key: string, contentType: string): Promise<{ key: string; url: string }>;
@@ -46,6 +46,34 @@ export function createVercelBlobStore(): BlobStore {
         /* Missing object / storage error → generic not-found (never leak existence). */
         return null;
       }
+    },
+  };
+}
+
+export interface ImportTempStorage {
+  put(bytes: Uint8Array, key: string, contentType: string): Promise<{ key: string } | null>;
+  delete(key: string): Promise<void>;
+}
+
+/** Optional private temporary storage for imported statements; no-ops if Blob token is unset. */
+export function createVercelImportTempStorage(): ImportTempStorage {
+  return {
+    async put(bytes, key, contentType) {
+      const token = process.env.BLOB_READ_WRITE_TOKEN;
+      if (!token) return null;
+      const result = await put(key, Buffer.from(bytes), {
+        access: "private",
+        contentType,
+        token,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+      });
+      return { key: result.pathname };
+    },
+    async delete(key) {
+      const token = process.env.BLOB_READ_WRITE_TOKEN;
+      if (!token) return;
+      await del(key, { token });
     },
   };
 }

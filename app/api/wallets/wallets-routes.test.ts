@@ -37,6 +37,7 @@ function buildHarness(role = "MEMBER", userId = MEMBER, store: FakeStore = creat
     transactions: {} as AuthenticatedContext["transactions"],
     wallets: new WalletService(repos, transaction, new IdempotencyService(transaction)),
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     ocr: {} as AuthenticatedContext["ocr"],
     dashboard: {} as AuthenticatedContext["dashboard"],
     reports: {} as AuthenticatedContext["reports"],

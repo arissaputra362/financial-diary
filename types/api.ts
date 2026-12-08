@@ -6,7 +6,7 @@
 */
 
 export type TransactionType = "MONEY_IN" | "MONEY_OUT" | "TRANSFER";
-export type TransactionSource = "MANUAL" | "OCR";
+export type TransactionSource = "MANUAL" | "OCR" | "IMPORT";
 
 /* ── Wallets (T-009 / F6) ──────────────────────────────────────────── */
 
@@ -109,7 +109,7 @@ export type TransactionDTO = {
   note: string | null;
   /** ISO 8601 UTC instant. */
   occurredAt: string;
-  /** Null on a redacted cross-scope generic row (A-39); otherwise MANUAL/OCR. */
+  /** Null on a redacted cross-scope generic row (A-39); otherwise MANUAL/OCR/IMPORT. */
   source: TransactionSource | null;
   receiptId: string | null;
   transferGroupId: string | null;
@@ -390,4 +390,113 @@ export type AdvisorDelivery = "FRESH" | "CACHE";
 export type AdvisorInsightResponseDTO = {
   insight: AdvisorInsightDTO;
   delivery: AdvisorDelivery;
+};
+
+/* ── Statement imports (Kejar Catatan) ─────────────────────────────────── */
+
+export type ImportBatchStatus =
+  | "PARSING"
+  | "REVIEW"
+  | "CONFIRMED"
+  | "PARTIAL"
+  | "FAILED"
+  | "EXPIRED";
+
+export type ImportDraftRowStatus =
+  | "READY"
+  | "NEEDS_REVIEW"
+  | "DUPLICATE_CANDIDATE"
+  | "INVALID"
+  | "SKIPPED"
+  | "SAVED"
+  | "SAVE_FAILED";
+
+export type ImportDraftRowType = "MONEY_IN" | "MONEY_OUT" | "TRANSFER";
+
+export type ImportBatchFormat = "CSV" | "XLSX" | "PDF_TEXT";
+
+export type ImportBatchCountsDTO = {
+  total: number;
+  ready: number;
+  needsReview: number;
+  duplicates: number;
+  invalid: number;
+  skipped: number;
+  saved: number;
+};
+
+export type ImportBatchChecksumDTO = {
+  available: boolean;
+  matched: boolean | null;
+  debitCount: number | null;
+  debitTotal: number | null;
+  creditCount: number | null;
+  creditTotal: number | null;
+  openingBalance: number | null;
+  closingBalance: number | null;
+  skippedOpeningBalanceRows: number;
+};
+
+export type ImportBatchDTO = {
+  id: string;
+  status: ImportBatchStatus;
+  wallet: WalletRefDTO;
+  sourceFormat: ImportBatchFormat;
+  fileSizeBytes: number;
+  counts: ImportBatchCountsDTO;
+  checksumSummary: ImportBatchChecksumDTO;
+  createdAt: string;
+  expiresAt: string;
+  confirmedAt: string | null;
+  undoneAt: string | null;
+};
+
+export type ImportDraftRowDTO = {
+  id: string;
+  sourceOrdinal: number;
+  sourceLocation: string | null;
+  occurredAt: string | null;
+  amountMinor: number | null;
+  currencyCode: string;
+  type: ImportDraftRowType | null;
+  category: string | null;
+  merchant: string | null;
+  sourceStatus: string | null;
+  confidence: number | null;
+  included: boolean;
+  reviewStatus: ImportDraftRowStatus;
+  targetWalletId: string | null;
+  duplicateOfTransactionId: string | null;
+  transactionId: string | null;
+  rawSnippet: string | null;
+  issues: string[];
+  duplicateHint: string | null;
+};
+
+export type ImportBatchPageDTO = {
+  batch: ImportBatchDTO;
+  rows: ImportDraftRowDTO[];
+  nextCursor: string | null;
+};
+
+export type ImportConfirmTransactionDTO = {
+  rowId: string;
+  transactionId: string;
+  type: "MONEY_IN" | "MONEY_OUT";
+  walletId: string;
+  transferGroupId: string | null;
+};
+
+export type ImportConfirmResultDTO = {
+  batch: ImportBatchDTO;
+  savedRowIds: string[];
+  skippedRowIds: string[];
+  transactions: ImportConfirmTransactionDTO[];
+  counts: ImportBatchCountsDTO;
+};
+
+export type ImportUndoResultDTO = {
+  batch: ImportBatchDTO;
+  restoredRows: number;
+  softDeletedTransactions: number;
 };

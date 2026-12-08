@@ -45,6 +45,7 @@ function context(overrides: Partial<AuthenticatedContext> = {}): AuthenticatedCo
     goals: {} as AuthenticatedContext["goals"],
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     advisor: {} as AuthenticatedContext["advisor"],
     ...overrides,
   };

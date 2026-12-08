@@ -57,12 +57,23 @@ import {
   type QuickAddInstitutionInput,
 } from "./contracts/institutions";
 import {
+  confirmImportBatchSchema,
+  getImportBatchQuerySchema,
+  updateImportBatchWalletSchema,
+  updateImportDraftRowSchema,
+  uploadImportFieldsSchema,
+  type ConfirmImportBatchInput,
+  type GetImportBatchQuery,
+  type UpdateImportBatchWalletInput,
+  type UpdateImportDraftRowInput,
+} from "./contracts/imports";
+import {
   activityWalletSummaryQuerySchema,
   monthlyReportQuerySchema,
   type ActivityWalletSummaryQuery,
   type MonthlyReportQuery,
 } from "./contracts/reports";
-import { AppError, badRequest, unprocessable, unprocessableCode } from "./errors";
+import { AppError, badRequest, emptySelection, unprocessable, unprocessableCode } from "./errors";
 
 export async function parseJson(request: Request): Promise<unknown> {
   try {
@@ -360,5 +371,110 @@ export function parseQuickAddInstitution(input: unknown): QuickAddInstitutionInp
 export function parseListInstitutionsQuery(searchParams: URLSearchParams): ListInstitutionsQuery {
   const result = listInstitutionsQuerySchema.safeParse(Object.fromEntries(searchParams.entries()));
   if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+/* ── Statement imports (Kejar Catatan) ─────────────────────────────── */
+
+const ALLOWED_UPLOAD_FIELDS = new Set(["file", "walletId", "pdfPassword"]);
+
+export type ParsedUploadImportForm = {
+  file: {
+    bytes: Uint8Array;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+  };
+  walletId: string;
+  pdfPassword?: string;
+};
+
+function isUploadedFile(value: FormDataEntryValue | null): value is File {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as File).arrayBuffer === "function" &&
+    typeof (value as File).type === "string"
+  );
+}
+
+export async function parseUploadImportForm(request: Request): Promise<ParsedUploadImportForm> {
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw badRequest("INVALID_JSON", "Format data unggahan tidak valid.");
+  }
+
+  for (const key of form.keys()) {
+    if (!ALLOWED_UPLOAD_FIELDS.has(key)) {
+      throw unprocessable({ [key]: ["Field tidak dikenal."] });
+    }
+  }
+
+  const fileEntry = form.get("file");
+  if (!isUploadedFile(fileEntry)) {
+    throw unprocessableCode(
+      "EMPTY_OR_INVALID_FILE",
+      { file: ["Pilih berkas mutasi untuk diimpor."] },
+      "Pilih berkas mutasi untuk diimpor.",
+    );
+  }
+
+  const walletIdEntry = form.get("walletId");
+  const passwordEntry = form.get("pdfPassword");
+  if (typeof walletIdEntry !== "string") {
+    throw unprocessable({ walletId: ["Pilih dompet."] });
+  }
+  if (passwordEntry !== null && typeof passwordEntry !== "string") {
+    throw unprocessable({ pdfPassword: ["Password PDF tidak valid."] });
+  }
+
+  const fieldsResult = uploadImportFieldsSchema.safeParse({
+    walletId: walletIdEntry,
+    ...(passwordEntry !== null && passwordEntry !== "" ? { pdfPassword: passwordEntry } : {}),
+  });
+  if (!fieldsResult.success) throw validationError(fieldsResult.error);
+
+  const bytes = new Uint8Array(await fileEntry.arrayBuffer());
+  return {
+    file: {
+      bytes,
+      fileName: fileEntry.name || "mutasi",
+      mimeType: fileEntry.type,
+      sizeBytes: bytes.byteLength,
+    },
+    walletId: fieldsResult.data.walletId,
+    pdfPassword: fieldsResult.data.pdfPassword,
+  };
+}
+
+export function parseGetImportBatchQuery(searchParams: URLSearchParams): GetImportBatchQuery {
+  const result = getImportBatchQuerySchema.safeParse(Object.fromEntries(searchParams.entries()));
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseUpdateImportBatchWallet(input: unknown): UpdateImportBatchWalletInput {
+  const result = updateImportBatchWalletSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseUpdateImportDraftRow(input: unknown): UpdateImportDraftRowInput {
+  const result = updateImportDraftRowSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseConfirmImportBatch(input: unknown): ConfirmImportBatchInput {
+  const result = confirmImportBatchSchema.safeParse(input);
+  if (!result.success) {
+    const empty = result.error.issues.some(
+      (issue) => issue.path[0] === "rowIds" && issue.code === "too_small",
+    );
+    if (empty) throw emptySelection();
+    throw validationError(result.error);
+  }
   return result.data;
 }

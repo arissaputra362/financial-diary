@@ -5,6 +5,7 @@ import {
   createInstitutionRepository,
   type InstitutionRepository,
 } from "./institutions";
+import { createImportRepository, type ImportRepository } from "./imports";
 
 /*
   Ledger repositories (feat-transactions-ocr, feat-goals-advisor, feat-trash-restore,
@@ -97,7 +98,7 @@ export type StoredTransactionType = "MONEY_IN" | "MONEY_OUT";
 
 export interface ListFilters {
   type?: StoredTransactionType;
-  source?: "MANUAL" | "OCR";
+  source?: "MANUAL" | "OCR" | "IMPORT";
   category?: string;
   categories?: string[];
   /** Case-insensitive search across merchant and note. */
@@ -139,9 +140,10 @@ export interface TransactionRecord {
   merchant: string | null;
   note: string | null;
   occurredAt: Date;
-  source: "MANUAL" | "OCR";
+  source: "MANUAL" | "OCR" | "IMPORT";
   receiptId: string | null;
   transferGroupId: string | null;
+  importBatchId?: string | null;
   walletId: string;
   deletedAt: Date | null;
   deletedByUserId: string | null;
@@ -166,9 +168,10 @@ export interface TransactionRepository {
     merchant?: string | null;
     note?: string | null;
     occurredAt: Date;
-    source: "MANUAL" | "OCR";
+    source: "MANUAL" | "OCR" | "IMPORT";
     receiptId?: string | null;
     transferGroupId?: string | null;
+    importBatchId?: string | null;
     walletId: string;
   }): Promise<TransactionRecord>;
   /** Updates one active, wallet-visible row without changing its identity/source. */
@@ -473,7 +476,7 @@ export function createTransactionRepository(db: Db): TransactionRepository {
 
   return {
     async create(data) {
-      const { householdId, createdByUserId, walletId, receiptId, ...transactionData } = data;
+      const { householdId, createdByUserId, walletId, receiptId, importBatchId, ...transactionData } = data;
       return db.transaction
         .create({
           data: {
@@ -482,6 +485,7 @@ export function createTransactionRepository(db: Db): TransactionRepository {
             createdBy: { connect: { id: createdByUserId } },
             wallet: { connect: { id: walletId } },
             ...(receiptId ? { receipt: { connect: { id: receiptId } } } : {}),
+            ...(importBatchId ? { importBatch: { connect: { id: importBatchId } } } : {}),
           },
         })
         .then(numberizeAmount);
@@ -1294,6 +1298,7 @@ export interface LedgerRepositories {
   institution: InstitutionRepository;
   receipt: ReceiptRepository;
   ocrJob: OcrJobRepository;
+  imports: ImportRepository;
   idempotency: IdempotencyRepository;
 }
 
@@ -1304,6 +1309,7 @@ export function createLedgerRepositories(db: Db): LedgerRepositories {
     institution: createInstitutionRepository(db),
     receipt: createReceiptRepository(db),
     ocrJob: createOcrJobRepository(db),
+    imports: createImportRepository(db),
     idempotency: createIdempotencyRepository(db),
   };
 }

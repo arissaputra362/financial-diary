@@ -10,7 +10,8 @@ import { cursorSchema, limitSchema } from "./common";
 export const TRANSACTION_TYPES = ["MONEY_IN", "MONEY_OUT", "TRANSFER"] as const;
 /** Types a row can actually be persisted as; used for read filters. */
 export const STORED_TRANSACTION_TYPES = ["MONEY_IN", "MONEY_OUT"] as const;
-export const TRANSACTION_SOURCES = ["MANUAL", "OCR"] as const;
+export const TRANSACTION_SOURCES = ["MANUAL", "OCR", "IMPORT"] as const;
+export const CREATABLE_TRANSACTION_SOURCES = ["MANUAL", "OCR"] as const;
 
 /** Canonical categories (A-09 / D-11). */
 export const CATEGORIES = [
@@ -53,7 +54,7 @@ export const createTransactionSchema = z
     occurredAt: dateOnlySchema,
     merchant: z.string().trim().max(120, "Nama toko maksimal 120 karakter.").optional(),
     note: z.string().trim().max(500, "Catatan maksimal 500 karakter.").optional(),
-    source: z.enum(TRANSACTION_SOURCES).default("MANUAL"),
+    source: z.enum(CREATABLE_TRANSACTION_SOURCES).default("MANUAL"),
     receiptId: z.string().uuid("Data tidak ditemukan.").optional(),
     /* Wallet binding (A-40): MONEY_IN/OUT require walletId; TRANSFER requires both ids. */
     walletId: z.string().uuid("Pilih dompet.").optional(),

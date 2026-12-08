@@ -179,3 +179,69 @@ export function ocrImageUnavailable(
 ): AppError {
   return conflict("OCR_IMAGE_UNAVAILABLE", message);
 }
+
+/* ── Statement imports (Kejar Catatan) ─────────────────────────────── */
+
+export function duplicateImport(
+  existingBatch: {
+    id: string;
+    status: string;
+    createdAt: string;
+    wallet: { id: string; name: string; scope: "PERSONAL" | "SHARING" } | null;
+  } | null,
+): AppError {
+  return conflictWithMeta(
+    "DUPLICATE_IMPORT",
+    "Berkas ini sudah pernah diimpor di keluarga Anda.",
+    existingBatch ? { existingBatch } : {},
+  );
+}
+
+export function importNotReviewable(
+  message = "Batch impor ini sudah tidak dapat diubah.",
+): AppError {
+  return conflict("IMPORT_NOT_REVIEWABLE", message);
+}
+
+export function importNotUndoable(
+  message = "Batch impor ini belum dapat dibatalkan.",
+): AppError {
+  return conflict("IMPORT_NOT_UNDOABLE", message);
+}
+
+export function importExpired(batchId: string): AppError {
+  return new AppError({
+    code: "IMPORT_EXPIRED",
+    message: "Draft impor ini sudah kedaluwarsa setelah masa tinjau berakhir.",
+    statusCode: 410,
+    meta: { batchId, status: "EXPIRED" },
+  });
+}
+
+export function transferWalletInvalid(
+  fieldErrors: Record<string, string[]>,
+  message = "Dompet tujuan transfer tidak valid.",
+): AppError {
+  return unprocessableCode("TRANSFER_WALLET_INVALID", fieldErrors, message);
+}
+
+export function emptySelection(
+  message = "Pilih minimal satu transaksi untuk disimpan.",
+): AppError {
+  return unprocessableCode("EMPTY_SELECTION", { rowIds: [message] }, message);
+}
+
+export function duplicateRequiresDecision(
+  fieldErrors: Record<string, string[]>,
+  message = "Kandidat duplikat memerlukan keputusan eksplisit sebelum disimpan.",
+): AppError {
+  return unprocessableCode("DUPLICATE_REQUIRES_DECISION", fieldErrors, message);
+}
+
+export function importUnprocessable(
+  code: string,
+  fieldErrors: Record<string, string[]>,
+  message: string,
+): AppError {
+  return unprocessableCode(code, fieldErrors, message);
+}

@@ -52,6 +52,7 @@ function buildHarness(role = "OWNER") {
     transactions: {} as AuthenticatedContext["transactions"],
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     ocr: {} as AuthenticatedContext["ocr"],
     dashboard: new DashboardService(
       { transaction: fake.transaction, wallet: fake.wallet },

@@ -94,6 +94,7 @@ function buildHarness(
     transactions: {} as AuthenticatedContext["transactions"],
     wallets: new WalletService(repos, transaction, idempotency),
     institutions: new InstitutionService(repos, transaction, idempotency),
+    imports: {} as AuthenticatedContext["imports"],
     ocr: {} as AuthenticatedContext["ocr"],
     dashboard: {} as AuthenticatedContext["dashboard"],
     reports: {} as AuthenticatedContext["reports"],

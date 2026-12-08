@@ -10,6 +10,12 @@ import { vi } from "vitest";
 import type { BlobStore } from "../providers/blob";
 import type { AdvisorAggregate, AdvisorGeneration, AdvisorProvider } from "../providers/advisor";
 import type { OcrExtraction, OcrProvider } from "../providers/ocr";
+import type { ImportTempStorage } from "../providers/blob";
+import type {
+  ImportBatchRecord,
+  ImportDraftRowRecord,
+  ImportRepository,
+} from "../repositories/imports";
 import type {
   AdvisorInsightRecord,
   BudgetRepository,
@@ -67,6 +73,8 @@ export type FakeStore = {
     storageKey: string;
   }>;
   jobs: OcrJobRecord[];
+  importBatches: ImportBatchRecord[];
+  importRows: ImportDraftRowRecord[];
   idempotency: Map<string, FakeIdempotencyRow>;
   order: string[];
 };
@@ -82,6 +90,8 @@ export function createFakeStore(): FakeStore {
     budgets: [],
     receipts: [],
     jobs: [],
+    importBatches: [],
+    importRows: [],
     idempotency: new Map(),
     order: [],
   };
@@ -111,6 +121,7 @@ function transactionApis(store: FakeStore): TransactionRepository {
       note: data.note ?? null,
       receiptId: data.receiptId ?? null,
       transferGroupId: data.transferGroupId ?? null,
+      importBatchId: data.importBatchId ?? null,
     };
     store.transactions.push(row);
     return row;
@@ -615,6 +626,151 @@ function walletApis(store: FakeStore): WalletRepository {
   };
 }
 
+function importApis(store: FakeStore): ImportRepository {
+  return {
+    async findBatchByHash(householdId, fileSha256) {
+      return (
+        store.importBatches.find(
+          (batch) => batch.householdId === householdId && batch.fileSha256 === fileSha256,
+        ) ?? null
+      );
+    },
+    async findBatchForActor(actor, batchId) {
+      const batch = store.importBatches.find(
+        (item) => item.id === batchId && item.householdId === actor.householdId,
+      );
+      if (!batch) return null;
+      return walletVisible(store, actor, batch.walletId) ? batch : null;
+    },
+    async lockBatchForActor(actor, batchId) {
+      return this.findBatchForActor(actor, batchId);
+    },
+    async createBatchWithRows(batch, rows) {
+      const dup = store.importBatches.find(
+        (item) => item.householdId === batch.householdId && item.fileSha256 === batch.fileSha256,
+      );
+      if (dup) {
+        throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+      }
+      const now = new Date();
+      const created: ImportBatchRecord = {
+        ...batch,
+        createdAt: now,
+        updatedAt: now,
+        confirmedAt: null,
+        undoneAt: null,
+      };
+      store.importBatches.push(created);
+      for (const row of rows) {
+        store.importRows.push({
+          ...row,
+          reviewStatusBeforeSave: null,
+          transactionId: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return created;
+    },
+    async listRows(batchId, options) {
+      const sorted = store.importRows
+        .filter((row) => row.batchId === batchId)
+        .filter((row) => (options.cursor ? row.sourceOrdinal > options.cursor : true))
+        .sort((a, b) => a.sourceOrdinal - b.sourceOrdinal);
+      const hasMore = sorted.length > options.limit;
+      const sliced = sorted.slice(0, options.limit);
+      const last = sliced[sliced.length - 1];
+      return {
+        rows: sliced,
+        nextCursor: hasMore && last ? String(last.sourceOrdinal) : null,
+      };
+    },
+    async listAllRows(batchId) {
+      return store.importRows
+        .filter((row) => row.batchId === batchId)
+        .sort((a, b) => a.sourceOrdinal - b.sourceOrdinal);
+    },
+    async findRowForActor(actor, batchId, rowId) {
+      const batch = await this.findBatchForActor(actor, batchId);
+      if (!batch) return null;
+      return store.importRows.find((row) => row.id === rowId && row.batchId === batchId) ?? null;
+    },
+    async updateBatchWallet(householdId, batchId, walletId, rowCounts) {
+      const batch = store.importBatches.find(
+        (item) => item.id === batchId && item.householdId === householdId,
+      );
+      if (!batch) throw new Error("Batch not found");
+      batch.walletId = walletId;
+      batch.rowCounts = rowCounts;
+      batch.updatedAt = new Date();
+      return batch;
+    },
+    async updateBatchState(householdId, batchId, patch) {
+      const batch = store.importBatches.find(
+        (item) => item.id === batchId && item.householdId === householdId,
+      );
+      if (!batch) throw new Error("Batch not found");
+      Object.assign(batch, patch, { updatedAt: new Date() });
+      return batch;
+    },
+    async updateRow(batchId, rowId, patch) {
+      const row = store.importRows.find((item) => item.id === rowId && item.batchId === batchId);
+      if (!row) throw new Error("Row not found");
+      Object.assign(row, patch, { updatedAt: new Date() });
+      return row;
+    },
+    async findActiveTransactionsForDuplicateCheck(householdId, walletId, dateRange) {
+      const wallet = store.wallets.find((item) => item.id === walletId);
+      return store.transactions
+        .filter(
+          (tx) =>
+            tx.householdId === householdId &&
+            tx.walletId === walletId &&
+            tx.deletedAt === null &&
+            (!dateRange ||
+              (tx.occurredAt.getTime() >= dateRange.min.getTime() &&
+                tx.occurredAt.getTime() <= dateRange.max.getTime())),
+        )
+        .map((tx) => ({
+          id: tx.id,
+          occurredAt: tx.occurredAt,
+          amountMinor: tx.amountMinor,
+          type: tx.type,
+          merchant: tx.merchant,
+          note: tx.note,
+          category: tx.category,
+          walletName: wallet?.name ?? null,
+        }));
+    },
+    async softDeleteBatchTransactions(householdId, importBatchId, deletedByUserId) {
+      let count = 0;
+      const now = new Date();
+      for (const tx of store.transactions) {
+        if (tx.householdId === householdId && tx.importBatchId === importBatchId && tx.deletedAt === null) {
+          tx.deletedAt = now;
+          tx.deletedByUserId = deletedByUserId;
+          count += 1;
+        }
+      }
+      return count;
+    },
+    async restoreSavedRowsToReview(batchId) {
+      let count = 0;
+      const now = new Date();
+      for (const row of store.importRows) {
+        if (row.batchId === batchId && row.reviewStatus === "SAVED") {
+          row.reviewStatus = row.reviewStatusBeforeSave ?? "READY";
+          row.reviewStatusBeforeSave = null;
+          row.transactionId = null;
+          row.updatedAt = now;
+          count += 1;
+        }
+      }
+      return count;
+    },
+  };
+}
+
 export function createFakeLedger(store: FakeStore = createFakeStore()): {
   repos: LedgerRepositories;
   transaction: LedgerTransaction;
@@ -626,11 +782,29 @@ export function createFakeLedger(store: FakeStore = createFakeStore()): {
     institution: institutionApis(store),
     receipt: receiptApis(store),
     ocrJob: ocrJobApis(store),
+    imports: importApis(store),
     idempotency: idempotencyApis(store),
   };
   /* Pass-through runner: a real DB transaction commits/rolls back together. */
   const transaction: LedgerTransaction = (fn) => fn(repos);
   return { repos, transaction, store };
+}
+
+export function createFakeImportStorage(): {
+  storage: ImportTempStorage;
+  files: Map<string, { bytes: Uint8Array; contentType: string }>;
+  put: ReturnType<typeof vi.fn>;
+  del: ReturnType<typeof vi.fn>;
+} {
+  const files = new Map<string, { bytes: Uint8Array; contentType: string }>();
+  const put = vi.fn(async (bytes: Uint8Array, key: string, contentType: string) => {
+    files.set(key, { bytes, contentType });
+    return { key };
+  });
+  const del = vi.fn(async (key: string) => {
+    files.delete(key);
+  });
+  return { storage: { put, delete: del }, files, put, del };
 }
 
 export function createFakeOcrProvider(result: OcrExtraction | Error) {

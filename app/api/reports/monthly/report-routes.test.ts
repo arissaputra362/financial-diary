@@ -108,6 +108,7 @@ function buildHarness(options: { personal?: boolean; role?: string } = {}) {
     transactions: {} as AuthenticatedContext["transactions"],
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     ocr: {} as AuthenticatedContext["ocr"],
     dashboard,
     reports,

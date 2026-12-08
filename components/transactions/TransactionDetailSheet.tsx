@@ -208,7 +208,7 @@ export function TransactionDetailSheet({
             </DetailRow>
           ) : null}
           <DetailRow label="Sumber">
-            {row.source === "OCR" ? "Scan struk" : row.source === "MANUAL" ? "Isi manual" : "Aktivitas umum"}
+            {row.source === "OCR" ? "Scan struk" : row.source === "IMPORT" ? "Impor mutasi" : row.source === "MANUAL" ? "Isi manual" : "Aktivitas umum"}
           </DetailRow>
           {row.receiptId ? (
             <DetailRow label="Struk">

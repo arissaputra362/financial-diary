@@ -32,6 +32,7 @@ import { DashboardService } from "./services/dashboard";
 import { FamilyService } from "./services/family";
 import { IdempotencyService } from "./services/idempotency";
 import { GoalService } from "./services/goal";
+import { ImportService } from "./services/imports";
 import { InstitutionService } from "./services/institution";
 import { OcrService } from "./services/ocr";
 import { createSharpImageNormalizer } from "./services/image-normalization";
@@ -40,7 +41,7 @@ import { ReportService } from "./services/report";
 import { TransactionService } from "./services/transaction";
 import { WalletService } from "./services/wallet";
 import type { LedgerTransaction, PlanningTransaction } from "./services/types";
-import { createVercelBlobStore } from "./providers/blob";
+import { createVercelBlobStore, createVercelImportTempStorage } from "./providers/blob";
 import { createGeminiOcrProvider } from "./providers/ocr";
 import { createGeminiAdvisorProvider } from "./providers/advisor";
 
@@ -50,6 +51,7 @@ export type Services = {
   transactions: TransactionService;
   wallets: WalletService;
   institutions: InstitutionService;
+  imports: ImportService;
   ocr: OcrService;
   dashboard: DashboardService;
   reports: ReportService;
@@ -129,6 +131,12 @@ export function createServices(): Services {
     transactions: new TransactionService(ledgerRepos, ledgerTransaction, idempotency),
     wallets: new WalletService(ledgerRepos, ledgerTransaction, idempotency),
     institutions: new InstitutionService(ledgerRepos, ledgerTransaction, idempotency),
+    imports: new ImportService(
+      ledgerRepos,
+      ledgerTransaction,
+      idempotency,
+      createVercelImportTempStorage(),
+    ),
     ocr: new OcrService(
       ledgerRepos,
       ledgerTransaction,
@@ -156,6 +164,7 @@ export type AuthenticatedContext = {
   transactions: TransactionService;
   wallets: WalletService;
   institutions: InstitutionService;
+  imports: ImportService;
   ocr: OcrService;
   dashboard: DashboardService;
   reports: ReportService;
@@ -195,6 +204,7 @@ export async function authenticatedRequest(
     transactions: services.transactions,
     wallets: services.wallets,
     institutions: services.institutions,
+    imports: services.imports,
     ocr: services.ocr,
     dashboard: services.dashboard,
     reports: services.reports,

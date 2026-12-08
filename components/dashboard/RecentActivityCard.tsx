@@ -53,7 +53,7 @@ export function RecentActivityCard({ initialRows }: RecentActivityCardProps) {
                 key={row.id}
                 row={row}
                 title={rowTitle(row)}
-                subtitle={`${row.source === "OCR" ? "Hasil scan" : "Manual"} · ${formatDateLabel(row.occurredAt)}`}
+                subtitle={`${row.source === "OCR" ? "Hasil scan" : row.source === "IMPORT" ? "Impor mutasi" : "Manual"} · ${formatDateLabel(row.occurredAt)}`}
                 note={row.merchant && row.note?.trim() ? truncateActivityText(row.note.trim()) : null}
                 transferAmount="raw"
               />

@@ -66,6 +66,7 @@ function buildHarness(householdId = HOUSEHOLD) {
     goals: {} as AuthenticatedContext["goals"],
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     advisor: {} as AuthenticatedContext["advisor"],
   };
   return { context, store, extract, put, get, objects };
@@ -261,6 +262,7 @@ describe("GET /api/ocr/receipts/{id}/image", () => {
       goals: {} as AuthenticatedContext["goals"],
       wallets: {} as AuthenticatedContext["wallets"],
       institutions: {} as AuthenticatedContext["institutions"],
+      imports: {} as AuthenticatedContext["imports"],
       advisor: {} as AuthenticatedContext["advisor"],
     };
   }

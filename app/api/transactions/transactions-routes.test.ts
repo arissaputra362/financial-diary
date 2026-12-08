@@ -86,6 +86,7 @@ function buildHarness() {
     transactions: new TransactionService(repos, transaction, idempotency),
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     ocr: new OcrService(repos, transaction, idempotency, provider, createFakeBlobStore().store),
     dashboard: {} as AuthenticatedContext["dashboard"],
     reports: {} as AuthenticatedContext["reports"],

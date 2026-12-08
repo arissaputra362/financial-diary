@@ -44,6 +44,7 @@ function buildHarness() {
     goals: new GoalService(repos as PlanningRepositories, transaction as PlanningTransaction),
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     advisor: {} as AuthenticatedContext["advisor"],
   };
   return { context, store };

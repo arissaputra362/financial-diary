@@ -46,6 +46,7 @@ function buildHarness(providerResult?: import("@/lib/server/providers/advisor").
     transactions: {} as AuthenticatedContext["transactions"],
     wallets: {} as AuthenticatedContext["wallets"],
     institutions: {} as AuthenticatedContext["institutions"],
+    imports: {} as AuthenticatedContext["imports"],
     ocr: {} as AuthenticatedContext["ocr"],
     dashboard: {} as AuthenticatedContext["dashboard"],
     reports: {} as AuthenticatedContext["reports"],
