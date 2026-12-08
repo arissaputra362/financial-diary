@@ -82,6 +82,7 @@ export interface ParsedImportResult {
   sourceFormat: ImportSourceFormat;
   fileSha256: string;
   fileSizeBytes: number;
+  skippedOpeningBalanceRows: number;
   periodLabel?: string | null;
   pageCount?: number;
   rows: ParsedDraftRow[];

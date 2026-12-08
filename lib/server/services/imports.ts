@@ -182,7 +182,7 @@ function buildChecksumSummary(parsed: ParsedImportResult): ImportBatchChecksumDT
       creditTotal: null,
       openingBalance: null,
       closingBalance: null,
-      skippedOpeningBalanceRows: 0,
+      skippedOpeningBalanceRows: parsed.skippedOpeningBalanceRows,
     };
   }
   return {
@@ -194,7 +194,7 @@ function buildChecksumSummary(parsed: ParsedImportResult): ImportBatchChecksumDT
     creditTotal: cs.parsedCreditTotal,
     openingBalance: cs.openingBalanceMinor,
     closingBalance: cs.closingBalanceMinor,
-    skippedOpeningBalanceRows: 0,
+    skippedOpeningBalanceRows: parsed.skippedOpeningBalanceRows,
   };
 }
 
@@ -438,7 +438,9 @@ export class ImportService {
     return { status: 409, body: { error: errorBody } };
   }
 
-  private dateRangeForRows(rows: readonly ParsedDraftRow[]): { min: Date; max: Date } | undefined {
+  private dateRangeForRows(
+    rows: readonly { occurredAt: string | null }[],
+  ): { min: Date; max: Date } | undefined {
     const validDates = rows
       .map((row) => row.occurredAt)
       .filter((date): date is string => date !== null)
@@ -608,10 +610,18 @@ export class ImportService {
     }
 
     const allRows = await repos.imports.listAllRows(batch.id);
-    const activeTx = await repos.imports.findActiveTransactionsForDuplicateCheck(
-      actor.householdId,
-      nextWallet.id,
+    const dateRange = this.dateRangeForRows(
+      allRows.map((row) => ({
+        occurredAt: row.occurredAt ? jakartaDateOnly(row.occurredAt) : null,
+      })),
     );
+    const activeTx = dateRange
+      ? await repos.imports.findActiveTransactionsForDuplicateCheck(
+          actor.householdId,
+          nextWallet.id,
+          dateRange,
+        )
+      : [];
 
     const parsedForMatch: ParsedDraftRow[] = allRows.map((row) => {
       const meta = readRowMeta(row.rawData);
@@ -1149,6 +1159,9 @@ export class ImportService {
   ): Promise<ServiceResult> {
     const batch = await repos.imports.lockBatchForActor(actor, batchId);
     if (!batch) throw notFound("Batch impor tidak ditemukan.");
+    if (batch.status === "EXPIRED" || batch.expiresAt.getTime() <= Date.now()) {
+      throw importExpired(batch.id);
+    }
 
     const wallet = await repos.wallet.findById(actor, batch.walletId);
     if (!wallet) throw notFound("Batch impor tidak ditemukan.");

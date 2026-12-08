@@ -60,7 +60,7 @@ function hasOleMagic(bytes: Uint8Array): boolean {
 }
 
 function containsOleMacroMarkers(bytes: Uint8Array): boolean {
-  const probe = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 256 * 1024))).toString("latin1");
+  const probe = Buffer.from(bytes).toString("latin1");
   return /_VBA_PROJECT|vbaProject|Macros/i.test(probe);
 }
 

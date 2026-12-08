@@ -50,6 +50,7 @@ export async function parseStatementFile(
       sourceFormat,
       fileSha256,
       fileSizeBytes,
+      skippedOpeningBalanceRows: 0,
       rows: parsed.rows,
       warnings: parsed.warnings,
     };
@@ -61,6 +62,7 @@ export async function parseStatementFile(
       sourceFormat,
       fileSha256,
       fileSizeBytes,
+      skippedOpeningBalanceRows: 0,
       rows: parsed.rows,
       warnings: parsed.warnings,
     };
@@ -71,6 +73,7 @@ export async function parseStatementFile(
     sourceFormat,
     fileSha256,
     fileSizeBytes,
+    skippedOpeningBalanceRows: parsed.skippedOpeningBalanceRows,
     periodLabel: parsed.periodLabel,
     pageCount: parsed.pageCount,
     rows: parsed.rows,

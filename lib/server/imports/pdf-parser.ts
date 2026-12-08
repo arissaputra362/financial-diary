@@ -285,6 +285,7 @@ export async function parsePdfBuffer(
   periodLabel: string | null;
   pageCount: number;
   checksum: ChecksumSummary | null;
+  skippedOpeningBalanceRows: number;
   warnings: string[];
 }> {
   const bytesCopy = Uint8Array.from(buffer);
@@ -370,6 +371,7 @@ export async function parsePdfBuffer(
     const blocks: RawTxBlock[] = [];
     let currentBlock: RawTxBlock | null = null;
     let inSummaryFooter = false;
+    let skippedOpeningBalanceRows = 0;
 
     for (const line of allLines) {
       if (isSkippableLine(line.text)) continue;
@@ -389,6 +391,7 @@ export async function parsePdfBuffer(
         const dateToken = dateMatch[1]!;
         const rest = dateMatch[2]!.trim();
         if (/^SALDO AWAL\b/i.test(rest)) {
+          skippedOpeningBalanceRows += 1;
           currentBlock = null;
           continue;
         }
@@ -545,6 +548,7 @@ export async function parsePdfBuffer(
       periodLabel,
       pageCount,
       checksum,
+      skippedOpeningBalanceRows,
       warnings,
     };
   } finally {

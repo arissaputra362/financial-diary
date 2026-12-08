@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { jsPDF } from "jspdf";
 import { strToU8, zipSync } from "fflate";
 import { IdempotencyService } from "./idempotency";
@@ -237,11 +237,19 @@ describe("ImportService", () => {
     );
     expect(pdfRes.status).toBe(201);
     const pdfBody = pdfRes.body as {
-      batch: { sourceFormat: string; checksumSummary: { available: boolean; matched: boolean } };
+      batch: {
+        sourceFormat: string;
+        checksumSummary: {
+          available: boolean;
+          matched: boolean;
+          skippedOpeningBalanceRows: number;
+        };
+      };
     };
     expect(pdfBody.batch.sourceFormat).toBe("PDF_TEXT");
     expect(pdfBody.batch.checksumSummary.available).toBe(true);
     expect(pdfBody.batch.checksumSummary.matched).toBe(true);
+    expect(pdfBody.batch.checksumSummary.skippedOpeningBalanceRows).toBe(1);
 
     const serializedResponse = JSON.stringify(pdfBody);
     expect(serializedResponse).not.toContain("rahasia-pdf-jangan-disimpan");
@@ -341,8 +349,31 @@ describe("ImportService", () => {
     });
   });
 
-  it("re-evaluates duplicate candidates when patching batch wallet", async () => {
+  it("rejects undo for a confirmed batch after its review window expires", async () => {
     const { service, store } = setup();
+    const uploaded = await service.uploadAndParse(
+      actorA,
+      { file: csvFile("Tanggal,Keterangan,Debit\n2026-11-01,Kopi,15000"), walletId: WALLET_SHARED_A },
+      "idem-expired-undo-upload",
+    );
+    const { batch, rows } = uploaded.body as {
+      batch: { id: string };
+      rows: Array<{ id: string }>;
+    };
+    await service.confirmBatch(actorA, batch.id, { rowIds: [rows[0]!.id] }, "idem-expired-undo-confirm");
+    store.importBatches[0]!.expiresAt = new Date(Date.now() - 1000);
+
+    await expect(service.undoBatch(actorA, batch.id, "idem-expired-undo")).rejects.toMatchObject({
+      statusCode: 410,
+      code: "IMPORT_EXPIRED",
+    });
+    expect(store.importBatches[0]!.status).toBe("CONFIRMED");
+    expect(store.transactions[0]!.deletedAt).toBeNull();
+  });
+
+  it("re-evaluates duplicate candidates when patching batch wallet", async () => {
+    const { service, store, repos } = setup();
+    const querySpy = vi.spyOn(repos.imports, "findActiveTransactionsForDuplicateCheck");
     store.transactions.push({
       id: randomUUID(),
       householdId: HOUSEHOLD_A,
@@ -385,6 +416,14 @@ describe("ImportService", () => {
       batch: { wallet: { id: WALLET_SHARED_A2 }, counts: { duplicates: 1, ready: 0 } },
       updatedCandidates: { duplicateCandidates: 1 },
     });
+    expect(querySpy).toHaveBeenLastCalledWith(
+      HOUSEHOLD_A,
+      WALLET_SHARED_A2,
+      {
+        min: new Date("2026-11-01T05:00:00.000Z"),
+        max: new Date("2026-11-05T05:00:00.000Z"),
+      },
+    );
 
     await expect(
       service.updateBatchWallet(actorA, batchId, { walletId: WALLET_ARCHIVED_A }, "idem-wpatch-arch"),

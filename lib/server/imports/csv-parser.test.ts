@@ -37,6 +37,20 @@ describe("validation helpers", () => {
     }
   });
 
+  it("detects OLE VBA markers beyond the first 256 KiB", () => {
+    const marker = Buffer.from("_VBA_PROJECT", "latin1");
+    const bytes = Buffer.alloc(256 * 1024 + marker.length + 8, 0x41);
+    bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 0);
+    bytes.set(marker, 256 * 1024 + 8);
+
+    try {
+      detectAndValidateFormat({ buffer: bytes, fileName: "macro.csv" });
+      expect.unreachable("Should throw MACRO_REJECTED");
+    } catch (error) {
+      expect((error as ImportParseError).code).toBe("MACRO_REJECTED");
+    }
+  });
+
   it("validates magic bytes and rejects mismatched MIME or unsupported extensions", () => {
     const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n", "utf8");
     expect(() =>

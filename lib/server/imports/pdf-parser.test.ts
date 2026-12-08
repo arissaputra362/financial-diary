@@ -149,6 +149,7 @@ describe("pdf-parser", () => {
       openingBalanceMinor: 18_000_000,
       closingBalanceMinor: 19_457_500,
     });
+    expect(result.skippedOpeningBalanceRows).toBe(1);
     expect(result.warnings).toEqual([]);
   });
 
