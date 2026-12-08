@@ -195,6 +195,8 @@ Soft, ambient shadows; no heavy outlines, no glow:
 | **Scan / AI accent** | `bg-[#1D4F87] text-white hover:bg-[#173F6C] px-5 py-2.5 rounded-full font-medium flex items-center gap-2` with ✨ glyph | Only the Scan struk entry and Finny affordances. |
 | **Destructive** | `bg-[#B91C1C] text-white` (6.47:1) or ghost with `text-[#B91C1C]` on white (6.47:1) | Only with consequence copy and confirmation (doc 03 §4, doc 04 §4.3). |
 
+- **Desktop hover cursor:** Enabled `<button>` and `[role="button"]` controls use `cursor: pointer` (enforced globally in `app/globals.css` `@layer base`). Disabled controls (`disabled` or `aria-disabled="true"`) must not show pointer feedback (R-25).
+
 ### 5.2. Floating navigation (top bar) and bottom navigation
 - **Top bar (desktop):** fixed/sticky, centered, `w-full max-w-4xl`, background `bg-[#14273F]/95 backdrop-blur-md text-white`, `rounded-full shadow-floating-nav`, hairline `border border-white/10`.
 - **Bottom nav (mobile):** floating pill `bg-[#14273F]/95 backdrop-blur-md text-white rounded-full shadow-floating-nav`, `inset-x-3 bottom-3`; **5 items total**: `Beranda`, `Budget`, the `Tambah` action button in the center (filling the FAB slot, green fill, same Add action it already serves), `Aktivitas`, `Keluarga`.

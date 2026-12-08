@@ -213,6 +213,7 @@ All UI work MUST pass the antislop Delivery Gate before being committed. Key rul
 - **No fabricated data.** No fake statistics, fake testimonials, placeholder numbers that look real.
 - **WCAG AA contrast** required on all text (4.5:1 normal, 3:1 large).
 - **Keyboard navigable.** Tab/Enter/Escape must work on all interactive elements.
+- **Pointer cursor on desktop hover.** All enabled `button` and `[role="button"]` controls must show `cursor: pointer` (enforced globally via `@layer base` in `app/globals.css`); `disabled` or `aria-disabled="true"` controls must not show pointer affordance.
 - **All 3 states required** for every data view: empty state, loading state, error state.
 - **No em dash (`—`) in UI text.** Use comma, colon, or parentheses instead.
 - **No generic CTAs.** "Get Started", "Learn More", "Try Now" are forbidden. Use specific action labels.

@@ -241,6 +241,14 @@ body {
   font-family: var(--font-sans);
 }
 
+@layer base {
+  /* Tailwind v4 preflight resets button cursor to default; keep pointer on enabled actions */
+  button:not(:disabled):not([aria-disabled="true"]),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 /* Shared brand hero surface. Every page summary card uses this one gradient. */
 .surface-hero {
   position: relative;
