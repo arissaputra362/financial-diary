@@ -16,7 +16,25 @@ export type ApiErrorBody = {
       id: string;
       name: string;
     };
+    /** Duplicate statement import match when actor can view the existing batch wallet. */
+    existingBatch?: {
+      id: string;
+      status: string;
+      createdAt: string;
+      wallet: {
+        id: string;
+        name: string;
+        scope: "PERSONAL" | "SHARING";
+      } | null;
+    };
+    /** Expired import batch context (`IMPORT_EXPIRED`). */
+    batchId?: string;
+    status?: string;
   };
+};
+
+export type ApiRequestInit = RequestInit & {
+  timeoutMs?: number;
 };
 
 export type ApiResponse<T> = {
@@ -27,10 +45,10 @@ export type ApiResponse<T> = {
 
 const API_REQUEST_TIMEOUT_MS = 15_000;
 
-export async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
+export async function apiRequest<T>(url: string, init: ApiRequestInit = {}): Promise<ApiResponse<T>> {
+  const { timeoutMs = API_REQUEST_TIMEOUT_MS, signal: callerSignal, ...fetchInit } = init;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), API_REQUEST_TIMEOUT_MS);
-  const callerSignal = init.signal;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const abortFromCaller = () => controller.abort();
 
   if (callerSignal) {
@@ -41,7 +59,7 @@ export async function apiRequest<T>(url: string, init: RequestInit = {}): Promis
   try {
     const response = await fetch(url, {
       credentials: "same-origin",
-      ...init,
+      ...fetchInit,
       signal: controller.signal,
     });
     let data: unknown = null;

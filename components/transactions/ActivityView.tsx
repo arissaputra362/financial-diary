@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, ChevronDown, LayoutGrid, Plus, Search, SlidersHorizontal, Wallet, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, LayoutGrid, Plus, Search, SlidersHorizontal, Upload, Wallet, X } from "lucide-react";
+import { StatementImportSheet } from "@/components/imports/StatementImportSheet";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MonthlyReport, type ReportScope } from "@/components/reports/MonthlyReport";
 import { Button } from "@/components/ui/Button";
@@ -188,6 +189,7 @@ export function ActivityView({
   const [summaryRefreshToken, setSummaryRefreshToken] = useState(0);
   /* `?add=1` from the nav/dashboard opens the shared sheet (A-27). */
   const [sheetOpen, setSheetOpen] = useState(initialAdd);
+  const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [detail, setDetail] = useState<TransactionDTO | null>(null);
   /* A category filter cannot apply to Ringkasan; confirm dropping it first. */
   const [reportCategoryPromptOpen, setReportCategoryPromptOpen] = useState(false);
@@ -199,6 +201,7 @@ export function ActivityView({
   /* Set by a successful save so the following close does not write a second URL. */
   const savedRef = useRef(false);
   const addTriggerRef = useRef<HTMLButtonElement>(null);
+  const importTriggerRef = useRef<HTMLButtonElement>(null);
   /*
     Deep-link validation must run after the wallet list resolves, not inside an
     effect body. The fetch callback calls the latest validator through this ref.
@@ -777,6 +780,47 @@ export function ActivityView({
     URL above. Focus falls back to the page trigger when the opener is gone
     (cross-page `?add=1` navigation).
   */
+  const handleWalletCreated = useCallback((created: WalletDTO) => {
+    setWallets((current) =>
+      current.some((wallet) => wallet.id === created.id)
+        ? current.map((wallet) => (wallet.id === created.id ? created : wallet))
+        : [created, ...current],
+    );
+  }, []);
+
+  const handleImportTransactionsMutated = useCallback(
+    (message: string) => {
+      initialDataConsumed.current = true;
+      setSummaryRefreshToken((token) => token + 1);
+      showNotice(message);
+      if (view === "active") {
+        setLoading(true);
+        setReloadToken((token) => token + 1);
+      } else {
+        setView("active");
+        setListFilter("all");
+        setUndo(null);
+        setDetail(null);
+        setLoading(true);
+        writeUrl({ view: "active", month: activeMonth });
+      }
+    },
+    [activeMonth, showNotice, view, writeUrl],
+  );
+
+  const handleImportSheetClose = useCallback(() => {
+    setImportSheetOpen(false);
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) {
+        const fallback =
+          importTriggerRef.current ??
+          document.querySelector<HTMLButtonElement>("[data-import-statement-trigger]");
+        fallback?.focus();
+      }
+    });
+  }, []);
+
   const handleSheetClose = useCallback(() => {
     /* Intent state clears synchronously; the URL replace follows. */
     setSheetOpen(false);
@@ -899,7 +943,7 @@ export function ActivityView({
     <div className="space-y-4 md:space-y-5">
       <PageHeader
         className="flex-row flex-wrap items-center justify-between gap-3 print:hidden"
-        actionsClassName="ml-auto w-auto flex-row items-center gap-3"
+        actionsClassName="ml-auto w-auto flex-row items-center gap-2 sm:gap-3"
         title={view === "ringkasan" ? "Ringkasan" : "Aktivitas"}
         beforeTitle={view === "ringkasan" ? (
           <button
@@ -912,16 +956,30 @@ export function ActivityView({
           </button>
         ) : undefined}
         actions={view !== "ringkasan" ? (
-          <Button
-            ref={addTriggerRef}
-            data-add-transaction-trigger
-            onClick={() => setSheetOpen(true)}
-            className="shrink-0"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span className="sm:hidden">Tambah</span>
-            <span className="hidden sm:inline">Tambah transaksi</span>
-          </Button>
+          <>
+            <Button
+              ref={importTriggerRef}
+              variant="secondary"
+              data-import-statement-trigger
+              aria-label="Impor mutasi"
+              onClick={() => setImportSheetOpen(true)}
+              className="min-h-11 shrink-0 px-3.5 sm:px-5"
+            >
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              <span className="sm:hidden">Impor</span>
+              <span className="hidden sm:inline">Impor mutasi</span>
+            </Button>
+            <Button
+              ref={addTriggerRef}
+              data-add-transaction-trigger
+              onClick={() => setSheetOpen(true)}
+              className="shrink-0 px-3.5 sm:px-5"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span className="sm:hidden">Tambah</span>
+              <span className="hidden sm:inline">Tambah transaksi</span>
+            </Button>
+          </>
         ) : undefined}
       />
 
@@ -1445,6 +1503,14 @@ export function ActivityView({
       </div>
 
       <AddTransactionSheet open={sheetOpen} initialMode={initialScan ? "scan" : "manual"} initialType={initialTransactionType} onClose={handleSheetClose} onCreated={handleCreated} />
+
+      <StatementImportSheet
+        open={importSheetOpen}
+        wallets={wallets}
+        onClose={handleImportSheetClose}
+        onWalletCreated={handleWalletCreated}
+        onTransactionsMutated={handleImportTransactionsMutated}
+      />
 
       <TransactionDetailSheet
         row={detail}

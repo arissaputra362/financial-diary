@@ -23,7 +23,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: "Lainnya",
 };
 
-const MONEY_OUT_CATEGORIES = [
+export const MONEY_OUT_CATEGORIES = [
   "food",
   "transport",
   "bills",
@@ -35,7 +35,7 @@ const MONEY_OUT_CATEGORIES = [
   "other",
 ] as const;
 
-const MONEY_IN_CATEGORIES = ["income", "gift_donation", "other"] as const;
+export const MONEY_IN_CATEGORIES = ["income", "gift_donation", "other"] as const;
 
 export function categoriesForType(type: TransactionType): readonly string[] {
   return type === "MONEY_IN" ? MONEY_IN_CATEGORIES : MONEY_OUT_CATEGORIES;
