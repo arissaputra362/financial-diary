@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp, Repeat } from "lucide-react";
+import { ChevronDown, Repeat } from "lucide-react";
 import { categoryLabel } from "@/components/transactions/categories";
 import { todayJakarta } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
@@ -40,6 +40,17 @@ function colorForCategory(name: string): string {
 function formatSignedIDR(amountMinor: number): string {
   if (amountMinor === 0) return formatIDR(0);
   return `${amountMinor > 0 ? "+" : "−"}${formatIDR(Math.abs(amountMinor))}`;
+}
+
+function ResponsiveIDR({ amountMinor, signed = false }: { amountMinor: number; signed?: boolean }) {
+  const parts = (signed ? formatSignedIDR(amountMinor) : formatIDR(amountMinor)).split(".");
+  return parts.map((part, index) => (
+    <Fragment key={`${index}-${part}`}>
+      {index > 0 ? "." : ""}
+      {part}
+      {index < parts.length - 1 ? <wbr aria-hidden="true" /> : null}
+    </Fragment>
+  ));
 }
 
 function percentLabel(value: number | null): string {
@@ -225,15 +236,25 @@ export function ArusKasCard({
   );
 }
 
-export function BatasAmanCard({ intelligence }: { intelligence: ReportIntelligenceDTO }) {
+export function BatasAmanCard({
+  intelligence,
+  periodLabel,
+  expenseHref,
+  categoryHref,
+}: {
+  intelligence: ReportIntelligenceDTO;
+  periodLabel: string;
+  expenseHref: string;
+  categoryHref: (category: string) => string;
+}) {
   const { safety } = intelligence;
   const closed = safety.remainingDays === 0;
   const emergency = safety.emergency;
   const emergencyBar = emergency.coveragePercent === null ? 0 : Math.min(100, emergency.coveragePercent);
 
   return (
-    <section aria-label="Batas aman" className="rounded-3xl border border-card-border bg-card p-5 shadow-bento sm:p-6 print:break-inside-avoid print:p-3">
-      <h2 className="text-lg font-semibold text-ink print:text-sm">Batas aman</h2>
+    <section aria-labelledby="safety-title" className="rounded-3xl border border-card-border bg-card p-5 shadow-bento sm:p-6 print:break-inside-avoid print:p-3">
+      <h2 id="safety-title" className="text-lg font-semibold text-ink print:text-sm">Batas aman</h2>
       <div className="mt-4 grid gap-5 sm:grid-cols-3 print:mt-2 print:gap-3">
         <div className="min-w-0">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">Laju belanja</h3>
@@ -320,6 +341,25 @@ export function BatasAmanCard({ intelligence }: { intelligence: ReportIntelligen
             <p className="mt-1 text-xs text-ink-3">Butuh tiga bulan lengkap untuk menghitung acuan.</p>
           )}
         </div>
+      </div>
+      <div className="mt-5 border-t border-row-divider pt-5 print:mt-2 print:pt-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-ink">Ruang cicilan</h3>
+            <p className="mt-0.5 text-xs text-ink-3">Perkiraan batas cicilan bulanan dari riwayat keuangan.</p>
+          </div>
+          {intelligence.installment.available ? (
+            <span className="rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-[11px] font-semibold text-green">
+              Data 3 bulan lengkap
+            </span>
+          ) : null}
+        </div>
+        <InstallmentAnalysis
+          intelligence={intelligence}
+          periodLabel={periodLabel}
+          expenseHref={expenseHref}
+          categoryHref={categoryHref}
+        />
       </div>
     </section>
   );
@@ -537,7 +577,7 @@ export function PengeluaranPerhatianCard({
   );
 }
 
-export function AnalisisCicilanCard({
+function InstallmentAnalysis({
   intelligence,
   periodLabel,
   expenseHref,
@@ -549,12 +589,10 @@ export function AnalisisCicilanCard({
   categoryHref: (category: string) => string;
 }) {
   const [debtRaw, setDebtRaw] = useState("");
-  const [open, setOpen] = useState(true);
   const existingDebt = parseExistingDebt(debtRaw);
   const capacity = intelligence.installment.available
     ? computeInstallmentCapacity(intelligence.installment, existingDebt)
     : null;
-  const analysisActive = capacity !== null;
   const priority = pickPriorityCategory(intelligence.expenses.categories);
   const priorityLabel = priority ? categoryLabel(priority.category.name) : null;
   const recurring = intelligence.expenses.recurring;
@@ -568,64 +606,37 @@ export function AnalisisCicilanCard({
     : "";
 
   return (
-    <section
-      aria-labelledby="analysis-title"
-      className={cn(
-        "overflow-hidden rounded-3xl border bg-card shadow-bento print:break-inside-avoid",
-        analysisActive ? "border-success-border" : "border-card-border",
-      )}
-    >
-      <div
-        className={cn(
-          "flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 sm:px-6 print:px-3 print:py-2",
-          analysisActive ? "border-success-border bg-success-bg" : "border-row-divider bg-surface-subtle",
-        )}
-      >
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 id="analysis-title" className="text-lg font-semibold text-ink print:text-sm">Ringkasan analisis</h2>
-          {analysisActive ? (
-            <span className="rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-[11px] font-semibold text-green print:text-[7pt]">
-              Analisis aktif
-            </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          aria-controls="analysis-panel"
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-card-border bg-card px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-subtle print:hidden"
-        >
-          {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-          {open ? "Tutup analisis" : "Buka analisis"}
-        </button>
-      </div>
-
-      <div id="analysis-panel" className={cn("p-5 sm:p-6 print:p-3", !open && "hidden print:block")}>
-      <p className="mt-2 text-[15px] font-semibold text-ink">
+    <div className="mt-3">
+      <p className="text-[15px] font-semibold text-ink">
         {headline}
         {paceCopy}
       </p>
 
       {capacity ? (
         <div className="mt-4 space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl bg-surface-subtle p-3">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="min-w-0 rounded-2xl bg-surface-subtle p-3">
               <p className="text-xs font-semibold text-ink-2">Batas aman (disarankan)</p>
-              <p className="financial-value mt-1 text-xl font-bold tabular-nums text-green">
-                {formatIDR(capacity.safeMaxMinor)} <span className="text-xs font-semibold text-ink-2">/bln</span>
-              </p>
+              <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1">
+                <span className="financial-value min-w-0 text-lg font-bold tabular-nums text-green sm:text-xl">
+                  <ResponsiveIDR amountMinor={capacity.safeMaxMinor} />
+                </span>
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-ink-2">/bln</span>
+              </div>
               <p className="mt-1 text-xs text-ink-3">
                 {capacity.limitingFactor === "income"
                   ? "Dibatasi plafon 30% penghasilan setelah cicilan aktif."
                   : "Dibatasi 50% surplus terendah tiga bulan agar ruang tabungan terjaga."}
               </p>
             </div>
-            <div className="rounded-2xl bg-surface-subtle p-3">
+            <div className="min-w-0 rounded-2xl bg-surface-subtle p-3">
               <p className="text-xs font-semibold text-ink-2">Batas toleransi</p>
-              <p className="financial-value mt-1 text-xl font-bold tabular-nums text-ink">
-                {formatIDR(capacity.toleranceMaxMinor)} <span className="text-xs font-semibold text-ink-2">/bln</span>
-              </p>
+              <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-1">
+                <span className="financial-value min-w-0 text-lg font-bold tabular-nums text-ink sm:text-xl">
+                  <ResponsiveIDR amountMinor={capacity.toleranceMaxMinor} />
+                </span>
+                <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-ink-2">/bln</span>
+              </div>
               <p className="mt-1 text-xs text-ink-3">Batas atas perencanaan, bukan angka yang disarankan.</p>
             </div>
           </div>
@@ -637,8 +648,9 @@ export function AnalisisCicilanCard({
           ) : (
             <p className="text-sm text-ink-2">
               Uji ketahanan (+10% pengeluaran): arus kas masih {capacity.stressLeftoverMinor >= 0 ? "surplus" : "defisit"}{" "}
-              <strong className={cn("font-semibold tabular-nums", capacity.stressLeftoverMinor >= 0 ? "text-green" : "text-warning")}>
-                {formatSignedIDR(capacity.stressLeftoverMinor)}/bln
+              <strong className={cn("max-w-full break-words font-semibold tabular-nums", capacity.stressLeftoverMinor >= 0 ? "text-green" : "text-warning")}>
+                <ResponsiveIDR amountMinor={capacity.stressLeftoverMinor} signed />
+                <wbr aria-hidden="true" />/bln
               </strong>.
             </p>
           )}
@@ -747,8 +759,7 @@ export function AnalisisCicilanCard({
           {priority && priorityLabel ? `Tinjau ${priority.category.count} transaksi ${priorityLabel}` : "Lihat semua pengeluaran"}
         </Link>
       </div>
-      </div>
-    </section>
+    </div>
   );
 }
 

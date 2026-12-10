@@ -19,7 +19,6 @@ import type {
 } from "@/types/api";
 import { activityHref, activityListUrl, type ActivityPeriod } from "../transactions/activityUrl";
 import {
-  AnalisisCicilanCard,
   ArusKasCard,
   BatasAmanCard,
   PengeluaranPerhatianCard,
@@ -830,7 +829,12 @@ export function MonthlyReport({
               income={data.income}
               incomeHref={incomeHref}
             />
-            <BatasAmanCard intelligence={data.intelligence} />
+            <BatasAmanCard
+              intelligence={data.intelligence}
+              periodLabel={periodLabel}
+              expenseHref={expenseHref}
+              categoryHref={categoryHref}
+            />
             {data.transactionCount === 0 ? (
               <Card className="text-center print:hidden">
                 <p className="text-[15px] font-medium text-ink">
@@ -841,12 +845,6 @@ export function MonthlyReport({
               </Card>
             ) : null}
             <PengeluaranPerhatianCard
-              intelligence={data.intelligence}
-              periodLabel={periodLabel}
-              expenseHref={expenseHref}
-              categoryHref={categoryHref}
-            />
-            <AnalisisCicilanCard
               intelligence={data.intelligence}
               periodLabel={periodLabel}
               expenseHref={expenseHref}
