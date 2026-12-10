@@ -247,6 +247,121 @@ export type DailyBalanceDTO = {
   closingMinor: number;
 };
 
+/** One complete month of the three-month planning history. */
+export type ReportHistoryMonthDTO = {
+  /** `YYYY-MM` on the Asia/Jakarta calendar. */
+  month: string;
+  /** False when the month has no active transaction in scope. */
+  hasData: boolean;
+  incomeMinor: number;
+  expenseMinor: number;
+  surplusMinor: number;
+};
+
+export type ReportCashflowDTO = {
+  incomeMinor: number;
+  expenseMinor: number;
+  surplusMinor: number;
+  previous: {
+    available: boolean;
+    incomeMinor: number | null;
+    expenseMinor: number | null;
+    surplusMinor: number | null;
+  };
+  /** Percent of income kept, or null when income is zero. */
+  savingsRatio: number | null;
+  /** Average money-out per elapsed day, transfer-free. */
+  avgDailyExpenseMinor: number | null;
+};
+
+export type ReportEmergencyFundDTO = {
+  available: boolean;
+  /** 3 for Pribadi, 6 for Bersama/Semua. */
+  multiplier: number;
+  targetMinor: number | null;
+  /** Recorded balance as a percent of target. */
+  coveragePercent: number | null;
+  gapMinor: number | null;
+  surplusMinor: number | null;
+};
+
+export type ReportBudgetPaceDTO = {
+  /** True only for a current month with a matching, set budget. */
+  available: boolean;
+  amountMinor: number | null;
+  spentMinor: number | null;
+  remainingMinor: number | null;
+  safeDailyMinor: number | null;
+  unavailableReason: "NOT_SET" | "PERIOD_MISMATCH" | "SCOPE_MISMATCH" | "PERIOD_CLOSED" | null;
+};
+
+export type ReportSafetyDTO = {
+  elapsedDays: number;
+  totalDays: number;
+  remainingDays: number;
+  /** Actual average money-out per elapsed day; never the safety limit. */
+  avgDailyExpenseMinor: number | null;
+  /** Current pace projected to the whole period, null for closed periods. */
+  projectedExpenseMinor: number | null;
+  runwayMonths: number | null;
+  avg3mExpenseMinor: number | null;
+  avg3mIncomeMinor: number | null;
+  historyComplete: boolean;
+  budget: ReportBudgetPaceDTO;
+  emergency: ReportEmergencyFundDTO;
+};
+
+export type ReportCategorySignalDTO = {
+  /** Stored category key, or empty string for an uncategorized money row. */
+  name: string;
+  amountMinor: number;
+  count: number;
+  sharePercent: number;
+  previousMinor: number | null;
+  changeMinor: number | null;
+  changePercent: number | null;
+  avg3mMinor: number | null;
+  changeVsAvgMinor: number | null;
+  changeVsAvgPercent: number | null;
+};
+
+export type ReportRecurringDTO = {
+  label: string;
+  /** Median monthly amount observed in history. */
+  amountMinor: number;
+  /** Number of distinct months the label appeared in. */
+  months: number;
+};
+
+export type ReportExpensesDTO = {
+  totalMinor: number;
+  categories: ReportCategorySignalDTO[];
+  recurring: ReportRecurringDTO[];
+  recurringTotalMinor: number;
+  /** Previous-period category comparison exists for this report. */
+  previousAvailable: boolean;
+  /** Three complete months exist for category averages. */
+  historyComplete: boolean;
+  /** The stored `other` category, shown as composition without any cutoff. */
+  other: { name: string; amountMinor: number; count: number; sharePercent: number } | null;
+};
+
+export type ReportInstallmentDTO = {
+  available: boolean;
+  avgIncomeMinor: number | null;
+  avgExpenseMinor: number | null;
+  minSurplusMinor: number | null;
+  historyComplete: boolean;
+};
+
+export type ReportIntelligenceDTO = {
+  cashflow: ReportCashflowDTO;
+  safety: ReportSafetyDTO;
+  expenses: ReportExpensesDTO;
+  installment: ReportInstallmentDTO;
+  history: ReportHistoryMonthDTO[];
+};
+
 export type MonthlyReportDTO = {
   month: string;
   periodStart: string;
@@ -273,6 +388,8 @@ export type MonthlyReportDTO = {
   expense: ReportBreakdownDTO;
   /** One point per calendar day, including days without transactions. */
   dailyBalances: DailyBalanceDTO[];
+  /** Five-section financial intelligence, computed from the same scoped data. */
+  intelligence: ReportIntelligenceDTO;
 };
 
 export type OcrJobStatus = "PROCESSING" | "SUCCEEDED" | "FAILED";

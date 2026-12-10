@@ -301,5 +301,171 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
         },
       };
     },
+
+    async categorySums(actor, { scope, walletId, walletIds, period }) {
+      const wallets = scoped(actor, scope, walletId, walletIds).filter(
+        (wallet) =>
+          wallet.createdAt.getTime() <= period.end.getTime() ||
+          hasActiveInPeriod(wallet.id, period.start, period.end),
+      );
+      const ids = new Set(wallets.map((wallet) => wallet.id));
+      const rows = activeInPeriod(store.transactions, ids, period.start, period.end);
+      const map = new Map<string, { type: "MONEY_IN" | "MONEY_OUT"; category: string | null; amountMinor: number; count: number }>();
+      for (const row of rows) {
+        if (row.transferGroupId !== null) continue;
+        const key = `${row.type}:${row.category ?? ""}`;
+        const current = map.get(key);
+        if (current) {
+          current.amountMinor += row.amountMinor;
+          current.count += 1;
+        } else {
+          map.set(key, {
+            type: row.type,
+            category: row.category,
+            amountMinor: row.amountMinor,
+            count: 1,
+          });
+        }
+      }
+      return [...map.values()];
+    },
+
+    async monthlyCategorySums(actor, { scope, walletId, walletIds, period }) {
+      const wallets = scoped(actor, scope, walletId, walletIds).filter(
+        (wallet) =>
+          wallet.createdAt.getTime() <= period.end.getTime() ||
+          hasActiveInPeriod(wallet.id, period.start, period.end),
+      );
+      const ids = new Set(wallets.map((wallet) => wallet.id));
+      const rows = activeInPeriod(store.transactions, ids, period.start, period.end);
+      const map = new Map<string, {
+        month: string;
+        type: "MONEY_IN" | "MONEY_OUT";
+        category: string | null;
+        amountMinor: number;
+        count: number;
+      }>();
+      for (const row of rows) {
+        if (row.transferGroupId !== null) continue;
+        const month = jakartaDateOnly(row.occurredAt).slice(0, 7);
+        const key = `${month}:${row.type}:${row.category ?? ""}`;
+        const current = map.get(key);
+        if (current) {
+          current.amountMinor += row.amountMinor;
+          current.count += 1;
+        } else {
+          map.set(key, {
+            month,
+            type: row.type,
+            category: row.category,
+            amountMinor: row.amountMinor,
+            count: 1,
+          });
+        }
+      }
+      return [...map.values()];
+    },
+
+    async recurringPatterns(actor, { scope, walletId, walletIds, period }) {
+      const wallets = scoped(actor, scope, walletId, walletIds).filter(
+        (wallet) =>
+          wallet.createdAt.getTime() <= period.end.getTime() ||
+          hasActiveInPeriod(wallet.id, period.start, period.end),
+      );
+      const ids = new Set(wallets.map((wallet) => wallet.id));
+      const rows = activeInPeriod(store.transactions, ids, period.start, period.end);
+      const map = new Map<string, { label: string; month: string; amountMinor: number }>();
+      for (const row of rows) {
+        if (row.transferGroupId !== null || row.type !== "MONEY_OUT") continue;
+        const label = row.merchant?.trim() || row.note?.trim() || row.category;
+        if (!label) continue;
+        const month = jakartaDateOnly(row.occurredAt).slice(0, 7);
+        const key = `${label}:${month}`;
+        const current = map.get(key);
+        if (current) current.amountMinor += row.amountMinor;
+        else map.set(key, { label, month, amountMinor: row.amountMinor });
+      }
+      return [...map.values()];
+    },
+
+    async budgetForPeriod(actor, { scope, periodStart, start, end }) {
+      if (scope === "SHARING") {
+        const row = store.budgets.find(
+          (item) =>
+            item.householdId === actor.householdId &&
+            item.periodStart.getTime() === periodStart.getTime() &&
+            !item.deletedAt,
+        );
+        if (!row) return null;
+        const walletIds = new Set(
+          store.wallets
+            .filter((wallet) => wallet.householdId === actor.householdId && wallet.scope === "SHARING")
+            .map((wallet) => wallet.id),
+        );
+        const periodRows = activeInPeriod(store.transactions, walletIds, start, end);
+        const regularSpentMinor = periodRows.reduce(
+          (sum, transaction) =>
+            transaction.type === "MONEY_OUT" && transaction.transferGroupId === null
+              ? sum + transaction.amountMinor
+              : sum,
+          0,
+        );
+        const transferOutRows = periodRows.filter(
+          (transaction) => transaction.type === "MONEY_OUT" && transaction.transferGroupId !== null,
+        );
+        const transferGroups = new Set(
+          transferOutRows.map((transaction) => transaction.transferGroupId).filter((id): id is string => id !== null),
+        );
+        const personalInboundGroups = new Set(
+          store.transactions
+            .filter((transaction) =>
+              transaction.householdId === actor.householdId &&
+              transaction.deletedAt === null &&
+              transaction.type === "MONEY_IN" &&
+              transaction.transferGroupId !== null &&
+              transferGroups.has(transaction.transferGroupId) &&
+              store.wallets.find((wallet) => wallet.id === transaction.walletId)?.scope === "PERSONAL",
+            )
+            .map((transaction) => transaction.transferGroupId)
+            .filter((id): id is string => id !== null),
+        );
+        const transferredToPersonalMinor = transferOutRows.reduce(
+          (sum, transaction) =>
+            transaction.transferGroupId && personalInboundGroups.has(transaction.transferGroupId)
+              ? sum + transaction.amountMinor
+              : sum,
+          0,
+        );
+        return {
+          amountMinor: row.amountMinor,
+          spentMinor: regularSpentMinor + transferredToPersonalMinor,
+        };
+      }
+      const row = store.personalBudgets.find(
+        (item) =>
+          item.householdId === actor.householdId &&
+          item.userId === actor.userId &&
+          item.periodStart.getTime() === periodStart.getTime() &&
+          !item.deletedAt,
+      );
+      if (!row) return null;
+      const walletIds = new Set(
+        store.wallets
+          .filter((wallet) =>
+            wallet.householdId === actor.householdId &&
+            wallet.scope === "PERSONAL" &&
+            wallet.createdByUserId === actor.userId,
+          )
+          .map((wallet) => wallet.id),
+      );
+      const spentMinor = activeInPeriod(store.transactions, walletIds, start, end).reduce(
+        (sum, transaction) =>
+          transaction.type === "MONEY_OUT" && transaction.transferGroupId === null
+            ? sum + transaction.amountMinor
+            : sum,
+        0,
+      );
+      return { amountMinor: row.amountMinor, spentMinor };
+    },
   };
 }
