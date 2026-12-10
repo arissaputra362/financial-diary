@@ -1,5 +1,6 @@
 import type { Db } from "./types";
-import type { WalletActor } from "./ledger";
+import { createTransactionRepository, type WalletActor } from "./ledger";
+import { roundMoneyValue } from "@/lib/money-input";
 
 /*
   Monthly report reads (feat-reporting). One scoped wallet set feeds every
@@ -51,6 +52,32 @@ export interface ReportAggregate {
   };
 }
 
+export interface ReportCategoryCountSum {
+  type: "MONEY_IN" | "MONEY_OUT";
+  category: string | null;
+  amountMinor: number;
+  count: number;
+}
+
+export interface ReportMonthlyCategorySum extends ReportCategoryCountSum {
+  /** `YYYY-MM` on the Asia/Jakarta calendar. */
+  month: string;
+}
+
+export interface ReportRecurringMonthRow {
+  label: string;
+  /** `YYYY-MM` on the Asia/Jakarta calendar. */
+  month: string;
+  amountMinor: number;
+}
+
+export interface ReportIntelligenceQuery {
+  scope: "PERSONAL" | "SHARING";
+  walletId?: string;
+  walletIds?: string[];
+  period: ReportPeriod;
+}
+
 export interface ReportRepository {
   listScopedWallets(
     actor: WalletActor,
@@ -82,6 +109,22 @@ export interface ReportRepository {
       previous: ReportPeriod;
     },
   ): Promise<ReportAggregate>;
+  /** Category sums with row counts for one period, transfer legs excluded. */
+  categorySums(actor: WalletActor, query: ReportIntelligenceQuery): Promise<ReportCategoryCountSum[]>;
+  /** Category sums per Jakarta month across a period, transfer legs excluded. */
+  monthlyCategorySums(actor: WalletActor, query: ReportIntelligenceQuery): Promise<ReportMonthlyCategorySum[]>;
+  /** Money-out rows grouped by label and month, for recurring-pattern detection. */
+  recurringPatterns(actor: WalletActor, query: ReportIntelligenceQuery): Promise<ReportRecurringMonthRow[]>;
+  /** Matching budget amount for a period start, or null when unset. */
+  budgetForPeriod(
+    actor: WalletActor,
+    query: {
+      scope: "PERSONAL" | "SHARING";
+      periodStart: Date;
+      start: Date;
+      end: Date;
+    },
+  ): Promise<{ amountMinor: number; spentMinor: number } | null>;
 }
 
 type TotalRow = {
@@ -121,11 +164,28 @@ type ActivitySummaryRow = {
   closing: string;
 };
 
+type CategoryCountRow = {
+  type: "MONEY_IN" | "MONEY_OUT";
+  category: string | null;
+  amount: string;
+  count: string;
+};
+
+type MonthlyCategoryRow = CategoryCountRow & { month: string };
+
+type RecurringMonthRow = {
+  label: string;
+  month: string;
+  amount: string;
+};
+
 function minor(value: string | null | undefined): number {
   return Number(value ?? 0);
 }
 
 export function createReportRepository(db: Db): ReportRepository {
+  const transactions = createTransactionRepository(db);
+
   return {
     async listScopedWallets(actor, scope, walletId, walletIds) {
       const rows = await db.wallet.findMany({
@@ -590,6 +650,184 @@ export function createReportRepository(db: Db): ReportRepository {
           transferInMinor: prevTransferIn,
           transferOutMinor: prevTransferOut,
         },
+      };
+    },
+
+    async categorySums(actor, { scope, walletId, walletIds, period }) {
+      const walletIdList = walletIds?.join(",") ?? "";
+      const hasWalletIdSelection = walletIds !== undefined;
+      const rows = await db.$queryRaw<CategoryCountRow[]>`
+        WITH scoped_wallets AS (
+          SELECT w.id, w.created_at
+          FROM "wallet" w
+          WHERE w.household_id = ${actor.householdId}::uuid
+            AND w.scope::text = ${scope}
+            AND (${walletId ?? null}::uuid IS NULL OR w.id = ${walletId ?? null}::uuid)
+            AND (${!hasWalletIdSelection} OR w.id::text = ANY(string_to_array(${walletIdList}, ',')))
+            AND (${scope} <> 'PERSONAL' OR w.created_by_user_id = ${actor.userId}::uuid)
+        ),
+        period_wallets AS (
+          SELECT sw.* FROM scoped_wallets sw
+          WHERE sw.created_at <= ${period.end}::timestamptz
+             OR EXISTS (
+               SELECT 1 FROM "transaction" t
+               WHERE t.wallet_id = sw.id
+                 AND t.deleted_at IS NULL
+                 AND t.occurred_at >= ${period.start}::timestamptz
+                 AND t.occurred_at <= ${period.end}::timestamptz
+             )
+        )
+        SELECT t.type::text AS type, t.category AS category,
+               SUM(t.amount_minor)::text AS amount, COUNT(*)::text AS count
+        FROM "transaction" t
+        JOIN period_wallets pw ON pw.id = t.wallet_id
+        WHERE t.deleted_at IS NULL
+          AND t.occurred_at >= ${period.start}::timestamptz
+          AND t.occurred_at <= ${period.end}::timestamptz
+          AND t.transfer_group_id IS NULL
+        GROUP BY t.type, t.category
+      `;
+      return rows.map((row) => ({
+        type: row.type,
+        category: row.category,
+        amountMinor: minor(row.amount),
+        count: minor(row.count),
+      }));
+    },
+
+    async monthlyCategorySums(actor, { scope, walletId, walletIds, period }) {
+      const walletIdList = walletIds?.join(",") ?? "";
+      const hasWalletIdSelection = walletIds !== undefined;
+      const rows = await db.$queryRaw<MonthlyCategoryRow[]>`
+        WITH scoped_wallets AS (
+          SELECT w.id, w.created_at
+          FROM "wallet" w
+          WHERE w.household_id = ${actor.householdId}::uuid
+            AND w.scope::text = ${scope}
+            AND (${walletId ?? null}::uuid IS NULL OR w.id = ${walletId ?? null}::uuid)
+            AND (${!hasWalletIdSelection} OR w.id::text = ANY(string_to_array(${walletIdList}, ',')))
+            AND (${scope} <> 'PERSONAL' OR w.created_by_user_id = ${actor.userId}::uuid)
+        ),
+        period_wallets AS (
+          SELECT sw.* FROM scoped_wallets sw
+          WHERE sw.created_at <= ${period.end}::timestamptz
+             OR EXISTS (
+               SELECT 1 FROM "transaction" t
+               WHERE t.wallet_id = sw.id
+                 AND t.deleted_at IS NULL
+                 AND t.occurred_at >= ${period.start}::timestamptz
+                 AND t.occurred_at <= ${period.end}::timestamptz
+             )
+        )
+        SELECT to_char((t.occurred_at AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM') AS month,
+               t.type::text AS type, t.category AS category,
+               SUM(t.amount_minor)::text AS amount, COUNT(*)::text AS count
+        FROM "transaction" t
+        JOIN period_wallets pw ON pw.id = t.wallet_id
+        WHERE t.deleted_at IS NULL
+          AND t.occurred_at >= ${period.start}::timestamptz
+          AND t.occurred_at <= ${period.end}::timestamptz
+          AND t.transfer_group_id IS NULL
+        GROUP BY 1, 2, 3
+      `;
+      return rows.map((row) => ({
+        month: row.month,
+        type: row.type,
+        category: row.category,
+        amountMinor: minor(row.amount),
+        count: minor(row.count),
+      }));
+    },
+
+    async recurringPatterns(actor, { scope, walletId, walletIds, period }) {
+      const walletIdList = walletIds?.join(",") ?? "";
+      const hasWalletIdSelection = walletIds !== undefined;
+      const rows = await db.$queryRaw<RecurringMonthRow[]>`
+        WITH scoped_wallets AS (
+          SELECT w.id, w.created_at
+          FROM "wallet" w
+          WHERE w.household_id = ${actor.householdId}::uuid
+            AND w.scope::text = ${scope}
+            AND (${walletId ?? null}::uuid IS NULL OR w.id = ${walletId ?? null}::uuid)
+            AND (${!hasWalletIdSelection} OR w.id::text = ANY(string_to_array(${walletIdList}, ',')))
+            AND (${scope} <> 'PERSONAL' OR w.created_by_user_id = ${actor.userId}::uuid)
+        ),
+        period_wallets AS (
+          SELECT sw.* FROM scoped_wallets sw
+          WHERE sw.created_at <= ${period.end}::timestamptz
+             OR EXISTS (
+               SELECT 1 FROM "transaction" t
+               WHERE t.wallet_id = sw.id
+                 AND t.deleted_at IS NULL
+                 AND t.occurred_at >= ${period.start}::timestamptz
+                 AND t.occurred_at <= ${period.end}::timestamptz
+             )
+        )
+        SELECT label, month, SUM(amount)::text AS amount
+        FROM (
+          SELECT COALESCE(
+                   NULLIF(btrim(t.merchant), ''),
+                   NULLIF(btrim(t.note), ''),
+                   t.category
+                 ) AS label,
+                 to_char((t.occurred_at AT TIME ZONE 'Asia/Jakarta'), 'YYYY-MM') AS month,
+                 t.amount_minor AS amount
+          FROM "transaction" t
+          JOIN period_wallets pw ON pw.id = t.wallet_id
+          WHERE t.deleted_at IS NULL
+            AND t.occurred_at >= ${period.start}::timestamptz
+            AND t.occurred_at <= ${period.end}::timestamptz
+            AND t.transfer_group_id IS NULL
+            AND t.type::text = 'MONEY_OUT'
+        ) labeled
+        WHERE label IS NOT NULL
+        GROUP BY label, month
+      `;
+      return rows.map((row) => ({
+        label: row.label,
+        month: row.month,
+        amountMinor: minor(row.amount),
+      }));
+    },
+
+    async budgetForPeriod(actor, { scope, periodStart, start, end }) {
+      if (scope === "SHARING") {
+        const row = await db.householdBudget.findUnique({
+          where: { householdId_periodStart: { householdId: actor.householdId, periodStart } },
+        });
+        if (!row || row.deletedAt !== null) return null;
+        const range = { from: start, to: end };
+        const [regularSpentMinor, transferredToPersonalMinor] = await Promise.all([
+          transactions.sumByType(
+            actor.householdId,
+            { type: "MONEY_OUT", ...range },
+            { walletScope: "SHARING" },
+          ),
+          transactions.sumTransfersFromSharedToPersonal(actor.householdId, range),
+        ]);
+        return {
+          amountMinor: Number(row.amountMinor),
+          spentMinor: roundMoneyValue(regularSpentMinor + transferredToPersonalMinor),
+        };
+      }
+      const row = await db.personalBudget.findUnique({
+        where: {
+          householdId_userId_periodStart: {
+            householdId: actor.householdId,
+            userId: actor.userId,
+            periodStart,
+          },
+        },
+      });
+      if (!row || row.deletedAt !== null) return null;
+      const spentMinor = await transactions.sumByType(
+        actor.householdId,
+        { type: "MONEY_OUT", from: start, to: end },
+        { walletScope: "PERSONAL", walletOwnerUserId: actor.userId },
+      );
+      return {
+        amountMinor: Number(row.amountMinor),
+        spentMinor: roundMoneyValue(spentMinor),
       };
     },
   };

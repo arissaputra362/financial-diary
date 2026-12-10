@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, FileDown, Search, SlidersHorizontal, Wallet, X } from "lucide-react";
+import { Check, ChevronDown, FileDown, Search, SlidersHorizontal, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -11,18 +10,21 @@ import { useAnimatedClose } from "@/hooks/useAnimatedClose";
 import { apiRequest } from "@/lib/api-client";
 import { downloadPdfBlob, openPdfBlob } from "@/lib/pdf-download";
 import { currentMonthKey, formatDateLabel, monthKeyLabel, todayJakarta, toJakartaDateOnly } from "@/lib/dates";
-import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
   MonthlyReportDTO,
-  ReportBreakdownDTO,
   TransactionDTO,
   TransactionListDTO,
   WalletDTO,
 } from "@/types/api";
 import { activityHref, activityListUrl, type ActivityPeriod } from "../transactions/activityUrl";
-import { BalanceMovementChart } from "./BalanceMovementChart";
-import { CategoryBreakdownList, CategoryDonutChart } from "./CategoryDonutChart";
+import {
+  AnalisisCicilanCard,
+  ArusKasCard,
+  BatasAmanCard,
+  PengeluaranPerhatianCard,
+  SaldoPergerakanCard,
+} from "./IntelligenceSections";
 import {
   buildReportHistoricalLedger,
   canOfferPrint,
@@ -316,6 +318,38 @@ export function MonthlyReport({
         )
       : null;
 
+  const expenseHref = activityHref({
+    view: "active",
+    month,
+    period,
+    from: period !== "month" ? from : undefined,
+    to: period !== "month" ? to : undefined,
+    filter: "out",
+    scope,
+    walletIds,
+  });
+  const incomeHref = activityHref({
+    view: "active",
+    month,
+    period,
+    from: period !== "month" ? from : undefined,
+    to: period !== "month" ? to : undefined,
+    filter: "in",
+    scope,
+    walletIds,
+  });
+  const categoryHref = (category: string) => activityHref({
+    view: "active",
+    month,
+    period,
+    from: period !== "month" ? from : undefined,
+    to: period !== "month" ? to : undefined,
+    filter: "out",
+    scope,
+    walletIds,
+    categories: [category],
+  });
+
   const prepareLedger = async (action: PdfAction | null = null) => {
     if (action) {
       lastPdfActionRef.current = action;
@@ -556,7 +590,7 @@ export function MonthlyReport({
                       setFilterError(null);
                     }}
                     className={cn(
-                      "min-h-10 rounded-full px-3.5 text-xs font-semibold transition-colors",
+                      "min-h-11 rounded-full px-3.5 text-xs font-semibold transition-colors",
                       draftPeriod === value
                         ? "bg-brand-green text-white"
                         : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
@@ -670,14 +704,14 @@ export function MonthlyReport({
                   <button
                     type="button"
                     onClick={() => setDraftWalletIds(draftAvailable.map((wallet) => wallet.id))}
-                    className="min-h-9 rounded-full px-2 text-xs font-semibold text-green hover:bg-mint"
+                    className="min-h-11 rounded-full px-2 text-xs font-semibold text-green hover:bg-mint"
                   >
                     Pilih semua
                   </button>
                   <button
                     type="button"
                     onClick={() => setDraftWalletIds([])}
-                    className="min-h-9 rounded-full px-2 text-xs font-semibold text-ink-2 hover:bg-surface-subtle"
+                    className="min-h-11 rounded-full px-2 text-xs font-semibold text-ink-2 hover:bg-surface-subtle"
                   >
                     Kosongkan
                   </button>
@@ -790,8 +824,13 @@ export function MonthlyReport({
             <h2 className="hidden text-2xl font-bold tracking-tight text-ink print:mb-1 print:block print:text-xl">
               Laporan {periodLabel}
             </h2>
-            <BalanceCard report={data} periodLabel={periodLabel} />
-            <MovementTrace report={data} hasWalletSelection={walletIds.length > 0} />
+            <ArusKasCard
+              report={data}
+              periodLabel={periodLabel}
+              income={data.income}
+              incomeHref={incomeHref}
+            />
+            <BatasAmanCard intelligence={data.intelligence} />
             {data.transactionCount === 0 ? (
               <Card className="text-center print:hidden">
                 <p className="text-[15px] font-medium text-ink">
@@ -800,277 +839,32 @@ export function MonthlyReport({
                     : `Belum ada transaksi pada ${periodLabel}.`}
                 </p>
               </Card>
-            ) : (
-              <div className="grid gap-5 lg:grid-cols-3 print:grid-cols-2 print:gap-2">
-                <BreakdownCard
-                  className="lg:col-span-2"
-                  chart="donut"
-                  title="Pengeluaran"
-                  type="expense"
-                  breakdown={data.expense}
-                  delta={data.delta.moneyOutMinor}
-                  monthLabel={periodLabel}
-                  actionHref={activityHref({
-                    view: "active",
-                    month,
-                    period,
-                    from: period !== "month" ? from : undefined,
-                    to: period !== "month" ? to : undefined,
-                    filter: "out",
-                    scope,
-                    walletIds,
-                  })}
-                  actionLabel="Lihat semua pengeluaran"
-                />
-                <BreakdownCard
-                  chart="list"
-                  title="Pemasukan"
-                  type="income"
-                  breakdown={data.income}
-                  delta={data.delta.moneyInMinor}
-                  monthLabel={periodLabel}
-                  actionHref={activityHref({
-                    view: "active",
-                    month,
-                    period,
-                    from: period !== "month" ? from : undefined,
-                    to: period !== "month" ? to : undefined,
-                    filter: "in",
-                    scope,
-                    walletIds,
-                  })}
-                />
-              </div>
-            )}
-            <BalanceMovementChart
-              key={`${month}-${scope}-${walletIds.join(",") || "all"}`}
-              data={data.dailyBalances}
-              monthLabel={periodLabel}
+            ) : null}
+            <PengeluaranPerhatianCard
+              intelligence={data.intelligence}
+              periodLabel={periodLabel}
+              expenseHref={expenseHref}
+              categoryHref={categoryHref}
+            />
+            <AnalisisCicilanCard
+              intelligence={data.intelligence}
+              periodLabel={periodLabel}
+              expenseHref={expenseHref}
+              categoryHref={categoryHref}
+            />
+            <SaldoPergerakanCard
+              report={data}
+              periodLabel={periodLabel}
               isCurrentMonth={data.isCurrentMonth}
               scopeLabel={scope === "all" ? "semua" : scope === "shared" ? "bersama" : "pribadi"}
+              hasWalletSelection={walletIds.length > 0}
+              chartKey={`${month}-${scope}-${walletIds.join(",") || "all"}`}
             />
             <ReportFootnotes report={data} scope={scope} walletLabel={walletIds.length ? selectedWallets.map((wallet) => wallet.name).join(", ") : "Semua dompet"} />
           </div>
         </div>
       )}
     </section>
-  );
-}
-
-function DeltaLine({
-  amountMinor,
-  className,
-}: {
-  amountMinor: number | null;
-  className?: string;
-}) {
-  if (amountMinor === null) return null;
-  const direction = amountMinor < 0 ? "Turun" : "Naik";
-  return (
-    <p className={cn("tabular-nums", className)}>
-      {direction} <span className="font-semibold">{formatIDR(Math.abs(amountMinor))}</span> dari
-      bulan lalu
-    </p>
-  );
-}
-
-function BalanceCard({ report, periodLabel }: { report: MonthlyReportDTO; periodLabel: string }) {
-  const label = `Ringkasan ${periodLabel}`;
-  return (
-    <section
-      aria-label={`Ringkasan ${periodLabel}`}
-      className="relative w-full overflow-hidden rounded-feature surface-hero p-5 text-white shadow-bento sm:p-6 print:break-inside-avoid print:p-3"
-    >
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/90 print:text-[8pt]">{label}</p>
-      <p className="mt-2 text-xs font-medium text-white/85 print:mt-0.5 print:text-[7pt]">Pengeluaran</p>
-      <p className="financial-value mt-0.5 whitespace-nowrap text-[clamp(1.6rem,7vw,2.5rem)] font-bold tracking-tight print:text-2xl">
-        {formatIDR(report.expense.totalMinor)}
-      </p>
-      <DeltaLine amountMinor={report.delta.moneyOutMinor} className="mt-2 text-xs text-white/85 print:mt-0.5 print:text-[8pt]" />
-
-      <div className="mt-4 grid grid-cols-2 gap-2 print:mt-2 print:gap-1">
-        <div className="min-w-0 rounded-2xl bg-black/15 p-3 print:bg-white/10 print:p-1.5">
-          <p className="text-[11px] font-medium text-white/85 print:text-[7pt]">Pemasukan</p>
-          <p className="financial-value mt-1 truncate text-lg font-bold tabular-nums print:mt-0.5 print:text-xs">
-            {formatIDR(report.income.totalMinor)}
-          </p>
-        </div>
-        <div className="min-w-0 rounded-2xl bg-black/15 p-3 print:bg-white/10 print:p-1.5">
-          <p className="text-[11px] font-medium text-white/85 print:text-[7pt]">Sisa akhir</p>
-          <p className="financial-value mt-1 truncate text-lg font-bold tabular-nums print:mt-0.5 print:text-xs">
-            {formatIDR(report.closingMinor)}
-          </p>
-        </div>
-      </div>
-      <p className="mt-3 text-xs text-white/85 print:mt-1 print:text-[7pt]">
-        Dari {report.transactionCount} transaksi, {longDate(report.periodStart)} sampai {longDate(report.periodEnd)}.
-      </p>
-    </section>
-  );
-}
-
-function MovementTrace({ report, hasWalletSelection }: { report: MonthlyReportDTO; hasWalletSelection: boolean }) {
-  const hasNewWallet = report.newWalletOpeningMinor !== 0;
-  const hasTransferIn = report.transferInMinor !== 0;
-  const hasTransferOut = report.transferOutMinor !== 0;
-  const hasTransfer = hasTransferIn || hasTransferOut;
-
-  return (
-    <Card className="p-5 sm:p-6 print:break-inside-avoid print:p-3">
-      <h2 className="text-lg font-semibold text-ink print:text-sm">Jejak saldo</h2>
-      <dl className="mt-3 divide-y divide-row-divider">
-        <TraceRow label="Saldo awal" value={report.openingMinor} />
-        {hasNewWallet ? (
-          <TraceRow
-            label="Saldo awal dompet baru"
-            value={report.newWalletOpeningMinor}
-            sign="+"
-          />
-        ) : null}
-        <TraceRow label="Masuk" value={report.moneyInMinor} sign="+" />
-        {hasTransferIn ? (
-          <TraceRow label="Transfer masuk (antar dompet)" value={report.transferInMinor} sign="+" />
-        ) : null}
-        <TraceRow label="Keluar" value={report.moneyOutMinor} sign="−" />
-        {hasTransferOut ? (
-          <TraceRow label="Transfer keluar (antar dompet)" value={report.transferOutMinor} sign="−" />
-        ) : null}
-        <div className="flex items-center justify-between gap-3 border-t-2 border-card-border bg-surface-subtle px-3 py-3 print:px-2 print:py-1.5">
-          <dt className="text-sm font-bold text-ink">Saldo akhir</dt>
-          <dd className="whitespace-nowrap text-xl font-bold tabular-nums text-ink print:text-base">
-            {formatIDR(report.closingMinor)}
-          </dd>
-        </div>
-      </dl>
-
-      <p className="mt-3 text-xs text-ink-3 print:mt-2 print:text-[7pt]">
-        Saldo akhir adalah hasil penambahan dan pengurangan di atas.
-      </p>
-      {hasTransfer ? (
-        <p className="mt-1 text-xs text-ink-3 print:text-[7pt]">
-          {hasWalletSelection
-            ? "Transfer antar-dompet yang seluruh sisinya ada di pilihan saling meniadakan. Jika dompet pasangan tidak dipilih, nilainya dihitung sebagai masuk atau keluar sesuai sisi dompet yang dipilih."
-            : report.scope === "ALL"
-              ? "Transfer antar-dompet yang kedua sisinya dapat diakses saling meniadakan. Transfer dengan sisi pasangan di luar akses hanya menampilkan sisi yang dapat diakses."
-              : `Transfer antar-dompet dalam cakupan ${report.scope === "SHARED" ? "Bersama" : "Pribadi"} saling meniadakan. Transfer dengan sisi pasangan di cakupan lain dihitung pada sisi ${report.scope === "SHARED" ? "Bersama" : "Pribadi"} yang terlihat.`}
-        </p>
-      ) : null}
-    </Card>
-  );
-}
-
-function TraceRow({
-  label,
-  value,
-  sign = "",
-}: {
-  label: string;
-  value: number;
-  sign?: "+" | "−" | "";
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 px-3 py-2 print:px-2 print:py-1">
-      <dt className="min-w-0 text-sm text-ink-2 print:text-[8pt]">{label}</dt>
-      <dd className="whitespace-nowrap text-base font-semibold tabular-nums text-ink print:text-[9pt]">
-        {sign ? `${sign} ` : ""}
-        {formatIDR(value)}
-      </dd>
-    </div>
-  );
-}
-
-function BreakdownCard({
-  title,
-  type,
-  breakdown,
-  delta,
-  monthLabel,
-  actionHref,
-  actionLabel,
-  chart = "donut",
-  className,
-}: {
-  title: "Pemasukan" | "Pengeluaran";
-  type: "income" | "expense";
-  breakdown: ReportBreakdownDTO;
-  delta: number | null;
-  monthLabel: string;
-  actionHref?: string;
-  actionLabel?: "Lihat semua pemasukan" | "Lihat semua pengeluaran";
-  /** Expense uses the donut; income uses a compact list to avoid two donuts. */
-  chart?: "donut" | "list";
-  className?: string;
-}) {
-  const income = type === "income";
-  const emptyCopy = income
-    ? `Belum ada pemasukan pada ${monthLabel}.`
-    : `Belum ada pengeluaran pada ${monthLabel}.`;
-
-  return (
-    <Card className={cn("flex flex-col p-5 sm:p-6 print:break-inside-avoid print:p-3", className)}>
-      <div className="flex items-center gap-3">
-        <span
-          className={cn(
-            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full print:h-7 print:w-7",
-            income ? "bg-mint text-green" : "bg-danger-bg text-danger",
-          )}
-          aria-hidden="true"
-        >
-          {income ? (
-            <ArrowDownLeft className="h-5 w-5" />
-          ) : (
-            <ArrowUpRight className="h-5 w-5" />
-          )}
-        </span>
-        <p className="text-xs font-semibold uppercase tracking-wider text-ink-2 print:text-[8pt]">{title}</p>
-      </div>
-
-      <p
-        className={cn(
-          "mt-3 whitespace-nowrap text-2xl font-semibold tabular-nums print:mt-1 print:text-lg",
-          income ? "text-green" : "text-danger",
-        )}
-      >
-        {formatIDR(breakdown.totalMinor)}
-      </p>
-      <DeltaLine amountMinor={delta} className="mt-1 text-xs text-ink-2 print:text-[7pt]" />
-
-      {breakdown.totalMinor === 0 &&
-      breakdown.categories.length === 0 &&
-      breakdown.uncategorizedMinor === 0 &&
-      breakdown.otherCategoryCount === 0 ? (
-        <p className="mt-4 text-sm text-ink-3 print:mt-2 print:text-[8pt]">{emptyCopy}</p>
-      ) : (
-        chart === "donut" ? (
-          <CategoryDonutChart title={title} breakdown={breakdown} />
-        ) : (
-          <CategoryBreakdownList breakdown={breakdown} />
-        )
-      )}
-
-      <div className="mt-auto pt-4 print:pt-2">
-        <div className="flex items-baseline justify-between gap-3 border-t border-row-divider pt-3 print:pt-1.5">
-          <span className="text-sm font-semibold text-ink-2">Subtotal</span>
-          <span
-            className={cn(
-              "whitespace-nowrap text-base font-bold tabular-nums print:text-sm",
-              income ? "text-green" : "text-danger",
-            )}
-          >
-            {formatIDR(breakdown.totalMinor)}
-          </span>
-        </div>
-      </div>
-
-      {actionHref ? (
-        <Link
-          href={actionHref}
-          className="mt-2 inline-flex min-h-11 items-center self-start rounded-full px-4 text-sm font-semibold text-green hover:bg-mint print:hidden"
-        >
-          {actionLabel ?? (income ? "Lihat semua pemasukan" : "Lihat semua pengeluaran")}
-        </Link>
-      ) : null}
-    </Card>
   );
 }
 

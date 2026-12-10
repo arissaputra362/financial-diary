@@ -489,4 +489,211 @@ describe("GET /api/reports/monthly", () => {
     const body = await response.json();
     expect(body.month).toBe(jakartaDateOnly().slice(0, 7));
   });
+
+  it("returns the five-section intelligence and excludes transfer legs from expense signals", async () => {
+    harness.store.transactions.push(
+      tx({ month: "2026-10", day: 6, type: "MONEY_OUT", amountMinor: 200_000, walletId: SHARED, transferGroupId: "11111111-1111-4111-8111-111111111111" }),
+      tx({ month: "2026-10", day: 6, type: "MONEY_IN", amountMinor: 200_000, walletId: SHARED_TWO, transferGroupId: "11111111-1111-4111-8111-111111111111" }),
+      tx({ month: "2026-10", day: 9, type: "MONEY_OUT", amountMinor: 300_000, walletId: SHARED, category: "food" }),
+    );
+
+    const body = await (
+      await reportGet(new Request("http://localhost/api/reports/monthly?month=2026-10"))
+    ).json();
+
+    expect(body.intelligence).toBeTruthy();
+    expect(body.intelligence.cashflow).toMatchObject({
+      incomeMinor: 0,
+      expenseMinor: 300_000,
+      surplusMinor: -300_000,
+    });
+    expect(body.intelligence.expenses.totalMinor).toBe(300_000);
+    expect(body.intelligence.expenses.categories).toHaveLength(1);
+    expect(body.intelligence.expenses.categories[0]).toMatchObject({ name: "food", amountMinor: 300_000 });
+    expect(body.intelligence.expenses.other).toBeNull();
+    expect(body.intelligence.safety.historyComplete).toBe(false);
+    expect(body.intelligence.safety.budget).toMatchObject({
+      available: false,
+      safeDailyMinor: null,
+      unavailableReason: "NOT_SET",
+    });
+  });
+
+  it("reads a matching shared budget for the safe daily amount", async () => {
+    const month = jakartaDateOnly().slice(0, 7);
+    harness.store.budgets.push({
+      id: "budget-1",
+      householdId: HOUSEHOLD,
+      periodStart: new Date(`${month}-01T00:00:00.000Z`),
+      amountMinor: 9_000_000,
+      createdByUserId: USER,
+    });
+    harness.store.transactions.push(
+      tx({ month, day: 1, type: "MONEY_OUT", amountMinor: 1_000_000, walletId: SHARED, category: "food" }),
+      tx({
+        month,
+        day: 2,
+        type: "MONEY_OUT",
+        amountMinor: 2_000_000,
+        walletId: SHARED,
+        category: null,
+        transferGroupId: "99999999-9999-4999-8999-999999999999",
+      }),
+      tx({
+        month,
+        day: 2,
+        type: "MONEY_IN",
+        amountMinor: 2_000_000,
+        walletId: PERSONAL,
+        category: null,
+        transferGroupId: "99999999-9999-4999-8999-999999999999",
+      }),
+    );
+
+    const body = await (
+      await reportGet(new Request(`http://localhost/api/reports/monthly?month=${month}`))
+    ).json();
+
+    expect(body.intelligence.safety.budget.amountMinor).toBe(9_000_000);
+    expect(body.intelligence.safety.budget.spentMinor).toBe(3_000_000);
+    expect(body.intelligence.safety.budget.remainingMinor).toBe(6_000_000);
+    if (body.intelligence.safety.remainingDays > 0) {
+      expect(body.intelligence.safety.budget.available).toBe(true);
+      expect(body.intelligence.safety.budget.safeDailyMinor).toBe(
+        Math.round((6_000_000 / body.intelligence.safety.remainingDays) * 100) / 100,
+      );
+    } else {
+      expect(body.intelligence.safety.budget.unavailableReason).toBe("PERIOD_CLOSED");
+    }
+  });
+
+  it("keeps the safe daily amount for the default whole-scope all view", async () => {
+    const month = jakartaDateOnly().slice(0, 7);
+    harness.store.budgets.push({
+      id: "budget-3",
+      householdId: HOUSEHOLD,
+      periodStart: new Date(`${month}-01T00:00:00.000Z`),
+      amountMinor: 9_000_000,
+      createdByUserId: USER,
+    });
+    harness.store.personalBudgets.push({
+      id: "personal-budget-1",
+      householdId: HOUSEHOLD,
+      userId: USER,
+      periodStart: new Date(`${month}-01T00:00:00.000Z`),
+      amountMinor: 3_000_000,
+      createdByUserId: USER,
+    });
+    harness.store.transactions.push(
+      tx({ month, day: 1, type: "MONEY_OUT", amountMinor: 1_000_000, walletId: SHARED, category: "food" }),
+    );
+
+    const body = await (
+      await reportGet(
+        new Request(`http://localhost/api/reports/monthly?month=${month}&scope=all`),
+      )
+    ).json();
+
+    expect(body.intelligence.safety.budget.amountMinor).toBe(12_000_000);
+    expect(body.intelligence.safety.budget.unavailableReason).not.toBe("SCOPE_MISMATCH");
+  });
+
+  it("marks the safe daily amount unavailable for a wallet-filtered report", async () => {
+    harness.store.budgets.push({
+      id: "budget-2",
+      householdId: HOUSEHOLD,
+      periodStart: new Date("2026-10-01T00:00:00.000Z"),
+      amountMinor: 9_000_000,
+      createdByUserId: USER,
+    });
+    const body = await (
+      await reportGet(
+        new Request(`http://localhost/api/reports/monthly?month=2026-10&walletId=${SHARED}`),
+      )
+    ).json();
+    expect(body.intelligence.safety.budget).toMatchObject({
+      available: false,
+      amountMinor: null,
+      safeDailyMinor: null,
+      unavailableReason: "SCOPE_MISMATCH",
+    });
+  });
+
+  it("marks the safe daily amount unavailable for a custom range", async () => {
+    const body = await (
+      await reportGet(
+        new Request("http://localhost/api/reports/monthly?from=2026-10-01&to=2026-10-31"),
+      )
+    ).json();
+    expect(body.intelligence.safety.budget).toMatchObject({
+      available: false,
+      safeDailyMinor: null,
+      unavailableReason: "PERIOD_MISMATCH",
+    });
+  });
+
+  it("merges shared and personal intelligence for the explicit all scope", async () => {
+    harness.store.transactions.push(
+      tx({ month: "2026-10", day: 3, type: "MONEY_IN", amountMinor: 1_000_000, walletId: SHARED, category: "income" }),
+      tx({ month: "2026-10", day: 4, type: "MONEY_OUT", amountMinor: 200_000, walletId: SHARED, category: "food" }),
+      tx({ month: "2026-10", day: 5, type: "MONEY_OUT", amountMinor: 300_000, walletId: PERSONAL, category: "food" }),
+    );
+
+    const body = await (
+      await reportGet(new Request("http://localhost/api/reports/monthly?month=2026-10&scope=all"))
+    ).json();
+
+    expect(body.scope).toBe("ALL");
+    expect(body.intelligence.cashflow.incomeMinor).toBe(1_000_000);
+    expect(body.intelligence.cashflow.expenseMinor).toBe(500_000);
+    expect(body.intelligence.expenses.totalMinor).toBe(500_000);
+    expect(body.intelligence.safety.emergency.multiplier).toBe(6);
+  });
+
+  it("narrows intelligence to the selected wallet", async () => {
+    harness.store.transactions.push(
+      tx({ month: "2026-10", day: 3, type: "MONEY_OUT", amountMinor: 100_000, walletId: SHARED, category: "food" }),
+      tx({ month: "2026-10", day: 4, type: "MONEY_OUT", amountMinor: 900_000, walletId: SHARED_TWO, category: "food" }),
+    );
+
+    const body = await (
+      await reportGet(
+        new Request(`http://localhost/api/reports/monthly?month=2026-10&walletId=${SHARED}`),
+      )
+    ).json();
+
+    expect(body.intelligence.cashflow.expenseMinor).toBe(100_000);
+    expect(body.intelligence.expenses.totalMinor).toBe(100_000);
+  });
+
+  it("computes the three-month baseline and emergency target when history is complete", async () => {
+    for (const month of ["2026-07", "2026-08", "2026-09"]) {
+      harness.store.transactions.push(
+        tx({ month, day: 1, type: "MONEY_IN", amountMinor: 10_000_000, walletId: SHARED, category: "income" }),
+        tx({ month, day: 2, type: "MONEY_OUT", amountMinor: 4_000_000, walletId: SHARED, category: "food" }),
+      );
+    }
+    harness.store.transactions.push(
+      tx({ month: "2026-10", day: 3, type: "MONEY_OUT", amountMinor: 1_000_000, walletId: SHARED, category: "food" }),
+    );
+
+    const body = await (
+      await reportGet(new Request("http://localhost/api/reports/monthly?month=2026-10"))
+    ).json();
+
+    expect(body.intelligence.history).toHaveLength(3);
+    expect(body.intelligence.safety.historyComplete).toBe(true);
+    expect(body.intelligence.safety.avg3mExpenseMinor).toBe(4_000_000);
+    expect(body.intelligence.safety.emergency).toMatchObject({
+      available: true,
+      multiplier: 6,
+      targetMinor: 24_000_000,
+    });
+    expect(body.intelligence.installment).toMatchObject({
+      available: true,
+      avgIncomeMinor: 10_000_000,
+      avgExpenseMinor: 4_000_000,
+      minSurplusMinor: 6_000_000,
+    });
+  });
 });

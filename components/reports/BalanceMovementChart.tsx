@@ -70,6 +70,8 @@ export interface BalanceMovementChartProps {
   isCurrentMonth: boolean;
   /** Report scope, used in the accessible name. */
   scopeLabel: "semua" | "bersama" | "pribadi";
+  /** Render without its own card and heading when a parent card supplies them. */
+  embedded?: boolean;
 }
 
 /** Daily closing balances shown as a step-area chart with one date slider. */
@@ -78,6 +80,7 @@ export function BalanceMovementChart({
   monthLabel,
   isCurrentMonth,
   scopeLabel,
+  embedded = false,
 }: BalanceMovementChartProps) {
   const today = todayJakarta();
   const visibleData = isCurrentMonth ? data.filter((point) => point.date <= today) : data;
@@ -126,12 +129,18 @@ export function BalanceMovementChart({
 
   return (
     <section
-      aria-labelledby="balance-movement-title"
-      className="min-w-0 break-inside-avoid rounded-3xl border border-card-border bg-card p-5 shadow-bento sm:p-6 print:p-3"
+      aria-labelledby={embedded ? undefined : "balance-movement-title"}
+      className={
+        embedded
+          ? "min-w-0"
+          : "min-w-0 break-inside-avoid rounded-3xl border border-card-border bg-card p-5 shadow-bento sm:p-6 print:p-3"
+      }
     >
-      <h2 id="balance-movement-title" className="text-lg font-semibold text-ink print:text-sm">
-        Pergerakan saldo harian
-      </h2>
+      {embedded ? null : (
+        <h2 id="balance-movement-title" className="text-lg font-semibold text-ink print:text-sm">
+          Pergerakan saldo harian
+        </h2>
+      )}
       <p className="mt-1 text-sm text-ink-2 print:mt-0 print:text-[7pt]">
         Saldo akhir per hari pada {monthLabel}
         {isCurrentMonth && rangeEndLabel ? ` sampai ${rangeEndLabel}` : ""}.

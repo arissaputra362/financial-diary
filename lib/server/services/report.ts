@@ -12,10 +12,16 @@ import { roundMoneyValue } from "@/lib/money-input";
 import type { MonthlyReportDTO, ReportBreakdownDTO, ReportCategoryDTO } from "@/types/api";
 import { notFound, reportScopeUnavailable } from "../errors";
 import { jakartaDateOnly } from "../jakarta";
-import type { ReportCategorySum, ReportRepository } from "../repositories/reports";
+import type {
+  ReportCategoryCountSum,
+  ReportCategorySum,
+  ReportPeriod,
+  ReportRepository,
+} from "../repositories/reports";
 import type { WalletActor } from "../repositories/ledger";
 import { PeriodService, addDaysToDateOnly, type MonthPeriod } from "./period";
 import type { ActivityWalletSummaryQuery } from "../contracts/reports";
+import { buildIntelligence, mergeIntelligence } from "./report-intelligence";
 
 export interface MonthlyReportOptions {
   month?: string;
@@ -52,7 +58,6 @@ function toBreakdown(
   rows: ReportCategorySum[],
   type: "MONEY_IN" | "MONEY_OUT",
   totalMinor: number,
-  transferMinor = 0,
 ): ReportBreakdownDTO {
   const named: ReportCategoryDTO[] = [];
   let uncategorizedMinor = 0;
@@ -79,7 +84,7 @@ function toBreakdown(
   return {
     totalMinor,
     categories,
-    uncategorizedMinor: roundMoneyValue(uncategorizedMinor + transferMinor),
+    uncategorizedMinor: roundMoneyValue(uncategorizedMinor),
     otherCategoryCount: rest.length,
     otherAmountMinor: roundMoneyValue(rest.reduce((total, row) => total + row.amountMinor, 0)),
   };
@@ -136,7 +141,10 @@ export class ReportService {
         from: options.from,
         to: options.to,
         scope: scope === "PERSONAL" ? "personal" : "shared",
-        walletIds: wallets.length ? wallets.map((wallet) => wallet.id) : undefined,
+        /* No wallet selection means the whole scope, so the budget still matches. */
+        walletIds: selectedIds.length > 0 && wallets.length
+          ? wallets.map((wallet) => wallet.id)
+          : undefined,
         transferWalletIds,
       }),
     ));
@@ -184,6 +192,60 @@ export class ReportService {
       previous,
     });
 
+    /* Three complete months before the period anchor the planning numbers. */
+    const isMonthPeriod = !(options.from && options.to);
+    const anchorMonth = options.from ? options.from.slice(0, 7) : month;
+    const previousMonthKey = shiftMonthKey(anchorMonth, -1);
+    const historyMonths = [
+      shiftMonthKey(shiftMonthKey(previousMonthKey, -1), -1),
+      shiftMonthKey(previousMonthKey, -1),
+      previousMonthKey,
+    ];
+    const historyPeriods = historyMonths.map((key) => this.periods.month(key));
+    const historyStart = historyPeriods[0]?.periodStartDateOnly ?? period.periodStartDateOnly;
+    const historyEnd = historyPeriods[2]?.periodEndDateOnly ?? period.periodEndDateOnly;
+    const intelligenceRange = isMonthPeriod
+      ? this.periods.range(historyStart, period.periodEndDateOnly)
+      : this.periods.range(historyStart, historyEnd);
+    const recurringRange = this.periods.range(historyStart, period.periodEndDateOnly);
+    const budgetScopeMatches = !options.walletId && !(options.walletIds?.length);
+    const [monthlyRows, currentRows, recurringRows, budget] = await Promise.all([
+      this.repo.monthlyCategorySums(actor, {
+        scope,
+        walletId: options.walletId,
+        walletIds: options.walletIds,
+        period: intelligenceRange,
+      }),
+      isMonthPeriod
+        ? Promise.resolve<ReportCategoryCountSum[]>([])
+        : this.repo.categorySums(actor, {
+            scope,
+            walletId: options.walletId,
+            walletIds: options.walletIds,
+            period,
+          }),
+      this.repo.recurringPatterns(actor, {
+        scope,
+        walletId: options.walletId,
+        walletIds: options.walletIds,
+        period: recurringRange,
+      }),
+      isMonthPeriod && budgetScopeMatches
+        ? this.repo.budgetForPeriod(actor, {
+            scope,
+            periodStart: period.budgetPeriodStart,
+            start: period.start,
+            end: period.end,
+          })
+        : Promise.resolve(null),
+    ]);
+    const currentCategories: ReportCategoryCountSum[] = isMonthPeriod
+      ? monthlyRows.filter((row) => row.month === month)
+      : currentRows;
+    const previousCategories = isMonthPeriod
+      ? monthlyRows.filter((row) => row.month === previousMonthKey)
+      : null;
+
     const closingMinor = roundMoneyValue(
       aggregate.openingMinor +
       aggregate.newWalletOpeningMinor +
@@ -193,8 +255,6 @@ export class ReportService {
       aggregate.transferOutMinor,
     );
     const selectedWallet = options.walletId ? wallets[0] : options.walletIds?.length === 1 ? wallets[0] : undefined;
-    const incomeTotal = aggregate.moneyInMinor + aggregate.transferInMinor;
-    const expenseTotal = aggregate.moneyOutMinor + aggregate.transferOutMinor;
 
     return {
       month: periodMonth,
@@ -216,13 +276,33 @@ export class ReportService {
       delta: aggregate.previous.hasData
         ? {
             closingMinor: roundMoneyValue(closingMinor - aggregate.previous.closingMinor),
-            moneyInMinor: roundMoneyValue(incomeTotal - aggregate.previous.moneyInMinor - aggregate.previous.transferInMinor),
-            moneyOutMinor: roundMoneyValue(expenseTotal - aggregate.previous.moneyOutMinor - aggregate.previous.transferOutMinor),
+            moneyInMinor: roundMoneyValue(aggregate.moneyInMinor - aggregate.previous.moneyInMinor),
+            moneyOutMinor: roundMoneyValue(aggregate.moneyOutMinor - aggregate.previous.moneyOutMinor),
           }
         : { closingMinor: null, moneyInMinor: null, moneyOutMinor: null },
-      income: toBreakdown(aggregate.categories, "MONEY_IN", incomeTotal, aggregate.transferInMinor),
-      expense: toBreakdown(aggregate.categories, "MONEY_OUT", expenseTotal, aggregate.transferOutMinor),
+      income: toBreakdown(aggregate.categories, "MONEY_IN", aggregate.moneyInMinor),
+      expense: toBreakdown(aggregate.categories, "MONEY_OUT", aggregate.moneyOutMinor),
       dailyBalances: aggregate.dailyBalances,
+      intelligence: buildIntelligence({
+        scope: scope === "SHARING" ? "SHARED" : "PERSONAL",
+        period,
+        today,
+        historyMonths,
+        currentCategories,
+        previousCategories,
+        historyCategories: monthlyRows,
+        recurringRows,
+        moneyInMinor: aggregate.moneyInMinor,
+        moneyOutMinor: aggregate.moneyOutMinor,
+        closingMinor,
+        budget: {
+          amountMinor: budget?.amountMinor ?? null,
+          spentMinor: budget?.spentMinor ?? null,
+          comparable: isMonthPeriod,
+          scopeMatches: budgetScopeMatches,
+        },
+        previous: aggregate.previous,
+      }),
     };
   }
 }
@@ -259,6 +339,13 @@ function combineMonthlyReports(reports: MonthlyReportDTO[], scope: MonthlyReport
     reports.every((report) => report.delta[key] === null)
       ? null
       : reports.reduce((sum, report) => sum + (report.delta[key] ?? 0), 0);
+  const combinedClosing = add("closingMinor");
+  const period: ReportPeriod = {
+    start: new Date(`${first.periodStart}T00:00:00+07:00`),
+    end: new Date(`${first.periodEnd}T23:59:59.999+07:00`),
+    periodStartDateOnly: first.periodStart,
+    periodEndDateOnly: first.periodEnd,
+  };
   return {
     ...first,
     scope,
@@ -270,7 +357,7 @@ function combineMonthlyReports(reports: MonthlyReportDTO[], scope: MonthlyReport
     transferInMinor: add("transferInMinor"),
     transferOutMinor: add("transferOutMinor"),
     transferNetMinor: add("transferNetMinor"),
-    closingMinor: add("closingMinor"),
+    closingMinor: combinedClosing,
     transactionCount: add("transactionCount"),
     hasBackdatedNewWallet: reports.some((report) => report.hasBackdatedNewWallet),
     delta: {
@@ -281,5 +368,11 @@ function combineMonthlyReports(reports: MonthlyReportDTO[], scope: MonthlyReport
     income: combineBreakdown("income"),
     expense: combineBreakdown("expense"),
     dailyBalances: [...daily].map(([date, closingMinor]) => ({ date, closingMinor })),
+    intelligence: mergeIntelligence(reports.map((report) => report.intelligence), {
+      scope: scope === "ALL" ? "ALL" : scope === "PERSONAL" ? "PERSONAL" : "SHARED",
+      period,
+      today: jakartaDateOnly(),
+      closingMinor: combinedClosing,
+    }),
   };
 }
