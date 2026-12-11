@@ -1,4 +1,8 @@
 import { toJakartaDateOnly } from "@/lib/dates";
+import {
+  IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE,
+  IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE,
+} from "@/types/api";
 import type { TransactionType } from "@/types/api";
 import { suggestCategory } from "./fingerprint";
 import {
@@ -482,6 +486,9 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
     const sourceStatus = normalizeSourceStatus(rawStatus, hasStatusColumn);
 
     const issues: string[] = [];
+    const mentionsTransfer =
+      /\b(?:TRSF|TRANSFER|PEMINDAHAN\s+DANA|BI-FAST|RTGS|SKN)\b/i.test(description) &&
+      !/\bBIAYA\s+(?:TXN|TRANSAKSI|ADM|ADMIN|TRANSFER)\b/i.test(description);
     if (!occurredAt) {
       issues.push("Tanggal transaksi tidak valid atau kosong.");
     }
@@ -489,6 +496,7 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
     let amountMinor: number | null = null;
     let txType: TransactionType | null =
       indices.type !== undefined ? parseDirectionToken(row[indices.type] ?? "") : null;
+    let transferDirectionKnown = txType === "MONEY_IN" || txType === "MONEY_OUT";
 
     if (indices.debit !== undefined || indices.credit !== undefined) {
       const debitRaw = indices.debit !== undefined ? (row[indices.debit] ?? "") : "";
@@ -502,10 +510,16 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
         issues.push("Kolom debit dan kredit terisi bersamaan.");
       } else if (hasDebit && debitParsed) {
         amountMinor = debitParsed.amountMinor;
-        txType = txType ?? "MONEY_OUT";
+        transferDirectionKnown = true;
+        txType = txType === "TRANSFER" || mentionsTransfer ? "TRANSFER" : "MONEY_OUT";
       } else if (hasCredit && creditParsed) {
         amountMinor = creditParsed.amountMinor;
-        txType = txType ?? "MONEY_IN";
+        transferDirectionKnown = true;
+        const rowTypeSuggestsTransfer = txType === "TRANSFER";
+        txType = "MONEY_IN";
+        if (rowTypeSuggestsTransfer || mentionsTransfer) {
+          issues.push(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE);
+        }
       } else {
         issues.push("Nominal debit/kredit tidak valid atau bernilai nol.");
       }
@@ -516,6 +530,23 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
         issues.push("Nominal transaksi tidak valid atau bernilai nol.");
       } else {
         amountMinor = parsed.amountMinor;
+        const amountIndicatesInflow =
+          parsed.explicitDirection === "CR" || amountRaw.trim().startsWith("+");
+        const amountIndicatesOutflow =
+          parsed.explicitDirection === "DB" || parsed.isNegative || amountRaw.trim().startsWith("-");
+
+        if (amountIndicatesInflow) {
+          transferDirectionKnown = true;
+          const isTransferCandidate = txType === "TRANSFER" || mentionsTransfer;
+          txType = "MONEY_IN";
+          if (isTransferCandidate) issues.push(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE);
+        } else if (amountIndicatesOutflow) {
+          transferDirectionKnown = true;
+          txType = txType === "TRANSFER" || mentionsTransfer ? "TRANSFER" : "MONEY_OUT";
+        } else if (txType === "TRANSFER" || mentionsTransfer) {
+          txType = "TRANSFER";
+        }
+
         if (!txType) {
           if (parsed.explicitDirection === "CR") txType = "MONEY_IN";
           else if (parsed.explicitDirection === "DB" || parsed.isNegative) txType = "MONEY_OUT";
@@ -529,18 +560,36 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
 
     if (!txType) {
       issues.push("Arah transaksi (masuk/keluar) tidak dapat ditentukan.");
+    } else if (txType === "TRANSFER" && !transferDirectionKnown) {
+      issues.push(IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE);
     }
 
     let reviewStatus: ParsedDraftRow["reviewStatus"];
     let included: boolean;
 
-    if (!occurredAt || amountMinor === null || amountMinor <= 0 || !txType || issues.length > 0) {
+    if (
+      !occurredAt ||
+      amountMinor === null ||
+      amountMinor <= 0 ||
+      !txType ||
+      issues.some(
+        (issue) =>
+          issue !== IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE &&
+          issue !== IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE,
+      )
+    ) {
       reviewStatus = "INVALID";
       included = false;
-    } else if (sourceStatus !== "SETTLED") {
+    } else if (
+      sourceStatus !== "SETTLED" ||
+      txType === "TRANSFER" ||
+      issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE)
+    ) {
       reviewStatus = "NEEDS_REVIEW";
       included = false;
-      issues.push(`Status mutasi ${sourceStatus} belum settled dan perlu ditinjau.`);
+      if (sourceStatus !== "SETTLED") {
+        issues.push(`Status mutasi ${sourceStatus} belum settled dan perlu ditinjau.`);
+      }
     } else {
       reviewStatus = "READY";
       included = true;
@@ -565,6 +614,14 @@ export function mapTabularRowsToDrafts(rawRows: readonly string[][]): {
       issues,
       suggestedCategory: suggestion.category,
       categoryConfidence: suggestion.category ? suggestion.confidence : null,
+      suggestedTransferHint:
+        txType === "TRANSFER"
+          ? "Kemungkinan transfer keluar"
+          : issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE)
+            ? "Kemungkinan transfer masuk"
+            : issues.includes(IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE)
+              ? "Arah transfer belum jelas"
+              : null,
     });
   }
 

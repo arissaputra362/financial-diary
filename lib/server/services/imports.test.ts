@@ -430,6 +430,85 @@ describe("ImportService", () => {
     ).rejects.toMatchObject({ statusCode: 422, code: "WALLET_UNAVAILABLE" });
   });
 
+  it("persists category edits and keeps income-transfer-income changes valid", async () => {
+    const { service } = setup();
+    const uploaded = await service.uploadAndParse(
+      actorA,
+      {
+        file: csvFile(
+          "Tanggal,Keterangan,Debit,Kredit,Status\n2026-11-04,Bonus Proyek,,90000,SETTLED",
+        ),
+        walletId: WALLET_SHARED_A,
+      },
+      "idem-category-type-flow-upload",
+    );
+    const { batch, rows } = uploaded.body as {
+      batch: { id: string };
+      rows: Array<{ id: string }>;
+    };
+    const rowId = rows[0]!.id;
+
+    const categoryEdit = await service.updateRow(
+      actorA,
+      batch.id,
+      rowId,
+      { category: "gift_donation" },
+      "idem-category-type-flow-category",
+    );
+    expect(categoryEdit.body).toMatchObject({
+      row: { type: "MONEY_IN", category: "gift_donation", reviewStatus: "READY", included: true },
+    });
+
+    const reloaded = await service.getBatch(actorA, batch.id, { limit: 50 });
+    expect(reloaded.body).toMatchObject({
+      rows: [{ id: rowId, category: "gift_donation", reviewStatus: "READY", included: true }],
+    });
+
+    const switchToTransfer = await service.updateRow(
+      actorA,
+      batch.id,
+      rowId,
+      { type: "TRANSFER", category: null },
+      "idem-category-type-flow-transfer",
+    );
+    expect(switchToTransfer.body).toMatchObject({
+      row: { type: "TRANSFER", category: null, targetWalletId: null, reviewStatus: "INVALID", included: false },
+    });
+
+    const selectTransferWallet = await service.updateRow(
+      actorA,
+      batch.id,
+      rowId,
+      { targetWalletId: WALLET_SHARED_A2 },
+      "idem-category-type-flow-target",
+    );
+    expect(selectTransferWallet.body).toMatchObject({
+      row: { type: "TRANSFER", category: null, targetWalletId: WALLET_SHARED_A2, reviewStatus: "NEEDS_REVIEW", included: false },
+    });
+
+    const includeTransfer = await service.updateRow(
+      actorA,
+      batch.id,
+      rowId,
+      { included: true },
+      "idem-category-type-flow-include-transfer",
+    );
+    expect(includeTransfer.body).toMatchObject({
+      row: { type: "TRANSFER", category: null, targetWalletId: WALLET_SHARED_A2, reviewStatus: "READY", included: true },
+    });
+
+    const switchBackToIncome = await service.updateRow(
+      actorA,
+      batch.id,
+      rowId,
+      { type: "MONEY_IN", category: "income", targetWalletId: null },
+      "idem-category-type-flow-income",
+    );
+    expect(switchBackToIncome.body).toMatchObject({
+      row: { type: "MONEY_IN", category: "income", targetWalletId: null, reviewStatus: "READY", included: true },
+    });
+  });
+
   it("validates row updates and confirms single & two-leg transfer transactions atomically, then supports atomic undo", async () => {
     const { service, store } = setup();
     const csv = [

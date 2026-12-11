@@ -24,6 +24,7 @@ import type {
   WalletDTO,
 } from "@/types/api";
 import {
+  adjustImportBatchCountsForRow,
   mapImportErrorCopy,
   mergeImportRows,
 } from "./import-review-helpers";
@@ -397,8 +398,8 @@ export function StatementImportSheet({
   const handlePatchRow = async (
     rowId: string,
     patch: ImportDraftRowPatch,
-  ): Promise<boolean> => {
-    if (!batch) return false;
+  ): Promise<ImportDraftRowDTO | null> => {
+    if (!batch) return null;
     setReviewError(null);
     setRowErrors((prev) => {
       if (!(rowId in prev)) return prev;
@@ -421,7 +422,7 @@ export function StatementImportSheet({
           body: JSON.stringify(patch),
         },
       );
-      if (handleAuthRedirect(response.status)) return false;
+      if (handleAuthRedirect(response.status)) return null;
       if (!response.ok || !response.data) {
         const err = response.data?.error;
         const message = mapImportErrorCopy(err?.code, err?.message, err?.fieldErrors).message;
@@ -430,18 +431,33 @@ export function StatementImportSheet({
         } else {
           setRowErrors((prev) => ({ ...prev, [rowId]: message }));
         }
-        return false;
+        return null;
       }
 
       const updatedRow = response.data.row;
+      const previousRow = rows.find((row) => row.id === rowId);
+      if (previousRow) {
+        setBatch((currentBatch) =>
+          currentBatch
+            ? {
+                ...currentBatch,
+                counts: adjustImportBatchCountsForRow(
+                  currentBatch.counts,
+                  previousRow.reviewStatus,
+                  updatedRow.reviewStatus,
+                ),
+              }
+            : currentBatch,
+        );
+      }
       setRows((prev) => prev.map((row) => (row.id === rowId ? updatedRow : row)));
-      return true;
+      return updatedRow;
     } catch {
       setRowErrors((prev) => ({
         ...prev,
         [rowId]: "Perubahan baris belum tersimpan. Periksa koneksimu lalu coba lagi.",
       }));
-      return false;
+      return null;
     } finally {
       setUpdatingRowIds((prev) => {
         const next = new Set(prev);
@@ -596,19 +612,7 @@ export function StatementImportSheet({
       return;
     }
     if (target.kind === "transfer") {
-      const row = rows.find((item) => item.id === target.rowId);
-      const autoInclude =
-        row !== undefined &&
-        row.targetWalletId === null &&
-        row.sourceStatus === "SETTLED" &&
-        row.duplicateOfTransactionId === null &&
-        row.occurredAt !== null &&
-        row.amountMinor !== null &&
-        row.amountMinor > 0;
-      void handlePatchRow(target.rowId, {
-        targetWalletId: wallet.id,
-        ...(autoInclude ? { included: true } : {}),
-      });
+      void handlePatchRow(target.rowId, { targetWalletId: wallet.id });
     }
   };
 
