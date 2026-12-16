@@ -41,6 +41,7 @@ import {
 import { TransactionDetailSheet } from "./TransactionDetailSheet";
 import { TransactionList } from "./TransactionList";
 import { ActivityMonthSummaryCard } from "./ActivityMonthSummaryCard";
+import { GmailReviewFlow } from "./GmailReviewFlow";
 import { UndoToast } from "./UndoToast";
 import { CATEGORY_LABELS, categoriesForType, CategoryIcon, categoryLabel, isTransferLeg } from "./categories";
 
@@ -69,6 +70,10 @@ export interface ActivityViewProps {
   initialReportScope?: ReportScope;
   initialReportWalletId?: string;
   initialReportWalletIds?: string[];
+  /** Deep link from a push notification: `/transactions?highlight=<txId>`. */
+  initialHighlightId?: string;
+  /** Deep link from a review push: `/transactions?gmailItem=<itemId>`. */
+  initialGmailItemId?: string;
   initialData?: TransactionListDTO;
 }
 
@@ -122,6 +127,8 @@ export function ActivityView({
   initialReportScope = "all",
   initialReportWalletId,
   initialReportWalletIds,
+  initialHighlightId,
+  initialGmailItemId,
   initialData,
 }: ActivityViewProps) {
   const router = useRouter();
@@ -191,6 +198,8 @@ export function ActivityView({
   const [sheetOpen, setSheetOpen] = useState(initialAdd);
   const [importSheetOpen, setImportSheetOpen] = useState(false);
   const [detail, setDetail] = useState<TransactionDTO | null>(null);
+  const [highlightId] = useState<string | null>(initialHighlightId ?? null);
+  const highlightHandledRef = useRef(false);
   /* A category filter cannot apply to Ringkasan; confirm dropping it first. */
   const [reportCategoryPromptOpen, setReportCategoryPromptOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -808,6 +817,44 @@ export function ActivityView({
     [activeMonth, showNotice, view, writeUrl],
   );
 
+  /* Deep links open the highlighted row once and scroll it into view. */
+  useEffect(() => {
+    if (!highlightId || loading || filterLoading || highlightHandledRef.current) return;
+    const match = rows.find((row) => row.id === highlightId);
+    if (!match) return;
+    highlightHandledRef.current = true;
+    const frame = window.requestAnimationFrame(() => {
+      setDetail(match);
+      const target = document.querySelector<HTMLElement>(
+        `[data-transaction-id="${highlightId}"]`,
+      );
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [filterLoading, highlightId, loading, rows]);
+
+  const handleGmailItemHandled = useCallback(() => {
+    writeUrl({ view, month: activeMonth });
+  }, [activeMonth, view, writeUrl]);
+
+  const handleGmailMutated = useCallback(
+    (message: string) => {
+      showNotice(message);
+      initialDataConsumed.current = true;
+      setSummaryRefreshToken((token) => token + 1);
+      setLoading(true);
+      setReloadToken((token) => token + 1);
+    },
+    [showNotice],
+  );
+
+  const handleGmailItemLookupMissing = useCallback(
+    (message: string) => {
+      showNotice(message);
+    },
+    [showNotice],
+  );
+
   const handleImportSheetClose = useCallback(() => {
     setImportSheetOpen(false);
     window.requestAnimationFrame(() => {
@@ -1065,6 +1112,17 @@ export function ActivityView({
           walletIds={walletIds}
           refreshToken={summaryRefreshToken}
           onOpenReport={openFullReport}
+        />
+      ) : null}
+
+      {view === "active" ? (
+        <GmailReviewFlow
+          refreshToken={summaryRefreshToken}
+          openItemId={initialGmailItemId}
+          onOpenItemHandled={handleGmailItemHandled}
+          onConfirmed={handleGmailMutated}
+          onSkipped={handleGmailMutated}
+          onNotice={handleGmailItemLookupMissing}
         />
       ) : null}
 
@@ -1476,6 +1534,7 @@ export function ActivityView({
               error={error}
               mode={view}
               nextCursor={nextCursor}
+              highlightId={highlightId}
               deletingId={deletingId}
               restoringId={restoringId}
               emptyDescription={

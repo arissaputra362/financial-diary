@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, LogOut, ShieldCheck, Sun, User } from "lucide-react";
+import { BellRing, Camera, LogOut, ShieldCheck, Sun, User } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/Card";
@@ -21,6 +21,9 @@ import { ProfileToast, type ProfileToastTone } from "@/components/profile/Profil
 import { EditNameSheet } from "@/components/profile/EditNameSheet";
 import { EditAvatarSheet } from "@/components/profile/EditAvatarSheet";
 import { ChangePasswordSheet } from "@/components/profile/ChangePasswordSheet";
+import { NotificationSettingsSheet } from "@/components/profile/NotificationSettingsSheet";
+import { GmailSyncSheet } from "@/components/profile/GmailSyncSheet";
+import type { GmailIntegrationDTO, NotificationStatusDTO } from "@/types/api";
 
 type MeState = {
   user: { id: string; email: string; displayName: string; avatarUrl: string | null };
@@ -48,6 +51,15 @@ export default function ProfilePage() {
   const [themeOpen, setThemeOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [gmailOpen, setGmailOpen] = useState(false);
+  const [gmailSummary, setGmailSummary] = useState<{
+    connections: number;
+    rules: number;
+  } | null>(null);
+  const [notificationSummary, setNotificationSummary] = useState<{
+    subscriptions: number;
+  } | null>(null);
 
   const loadMe = useCallback(async () => {
     try {
@@ -69,11 +81,58 @@ export default function ProfilePage() {
     }
   }, [router]);
 
+  const refreshAutomationSummary = useCallback(async () => {
+    try {
+      const [gmailResponse, notificationResponse] = await Promise.all([
+        fetch("/api/integrations/gmail"),
+        fetch("/api/notifications/subscriptions"),
+      ]);
+      if (gmailResponse.ok) {
+        const data = (await gmailResponse.json()) as GmailIntegrationDTO;
+        setGmailSummary({
+          connections: data.connections.filter((item) => item.status !== "DISCONNECTED").length,
+          rules: data.walletRules.length,
+        });
+      }
+      if (notificationResponse.ok) {
+        const data = (await notificationResponse.json()) as Pick<
+          NotificationStatusDTO,
+          "subscriptions"
+        >;
+        setNotificationSummary({ subscriptions: data.subscriptions.length });
+      }
+    } catch {
+      /* Summary rows fall back to a neutral state; sheets own their own errors. */
+    }
+  }, []);
+
   useEffect(() => {
     /* Initial profile fetch; loadMe owns its loading and error state. */
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadMe();
-  }, [loadMe]);
+    void refreshAutomationSummary();
+  }, [loadMe, refreshAutomationSummary]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const gmail = params.get("gmail");
+    if (!gmail) return;
+    const code = params.get("code");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setGmailOpen(true);
+    if (gmail === "connected") {
+      setToast({ tone: "success", message: "Akun Gmail berhasil dihubungkan." });
+    } else if (gmail === "reauth") {
+      setToast({
+        tone: "error",
+        message: "Izin Gmail sudah berakhir. Hubungkan ulang akun Gmail.",
+      });
+    } else if (gmail === "error") {
+      setToast({ tone: "error", message: gmailErrorMessage(code) });
+    }
+    void refreshAutomationSummary();
+    router.replace("/profile", { scroll: false });
+  }, [refreshAutomationSummary, router]);
 
   const retry = () => {
     setLoadError(null);
@@ -84,7 +143,28 @@ export default function ProfilePage() {
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      let endpoint: string | null = null;
+      try {
+        const registration =
+          "serviceWorker" in navigator
+            ? await navigator.serviceWorker.getRegistration("/")
+            : null;
+        const subscription = registration
+          ? await registration.pushManager.getSubscription()
+          : null;
+        endpoint = subscription?.endpoint ?? null;
+      } catch {
+        endpoint = null;
+      }
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        ...(endpoint
+          ? {
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ endpoint }),
+            }
+          : {}),
+      });
       if (!response.ok) {
         setLogoutOpen(false);
         setToast({ tone: "error", message: "Belum bisa keluar. Coba lagi." });
@@ -202,6 +282,54 @@ export default function ProfilePage() {
           </div>
         </Card>
 
+        <ProfileSection title="Catatan Otomatis & Notifikasi" icon={BellRing}>
+          <SettingsRow
+            label="Notifikasi HP"
+            value={
+              notificationSummary
+                ? notificationSummary.subscriptions > 0
+                  ? `Aktif di ${notificationSummary.subscriptions} perangkat`
+                  : "Belum aktif"
+                : "Memuat status..."
+            }
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setNotificationsOpen(true)}>
+                Atur
+              </Button>
+            }
+          />
+          <SettingsRow
+            label="Sinkronisasi Gmail"
+            value={
+              gmailSummary
+                ? gmailSummary.connections > 0
+                  ? `${gmailSummary.connections} dari 3 akun aktif`
+                  : "Belum ada akun terhubung"
+                : "Memuat status..."
+            }
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setGmailOpen(true)}>
+                Kelola
+              </Button>
+            }
+          />
+          <SettingsRow
+            label="Aturan dompet Gmail"
+            value={
+              gmailSummary
+                ? gmailSummary.rules > 0
+                  ? `${gmailSummary.rules} aturan bank aktif`
+                  : "Belum ada aturan"
+                : "Memuat status..."
+            }
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setGmailOpen(true)}>
+                Ubah
+              </Button>
+            }
+          />
+        </ProfileSection>
+
         <ProfileSection title="Informasi pribadi" icon={User}>
           <SettingsRow
             label="Nama"
@@ -318,6 +446,20 @@ export default function ProfilePage() {
         />
       ) : null}
 
+      <NotificationSettingsSheet
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        onOpenGmail={() => setGmailOpen(true)}
+        onChanged={() => void refreshAutomationSummary()}
+      />
+
+      <GmailSyncSheet
+        open={gmailOpen}
+        onClose={() => setGmailOpen(false)}
+        onOpenNotifications={() => setNotificationsOpen(true)}
+        onChanged={() => void refreshAutomationSummary()}
+      />
+
       {themeOpen ? (
         <ProfileSheet
           open
@@ -355,6 +497,25 @@ export default function ProfilePage() {
       ) : null}
     </AppShell>
   );
+}
+
+function gmailErrorMessage(code: string | null): string {
+  switch (code) {
+    case "GMAIL_EMAIL_ALREADY_CONNECTED":
+      return "Alamat Gmail ini sudah terhubung aktif di rumah tangga Anda.";
+    case "GMAIL_CONNECTION_LIMIT":
+      return "Kamu sudah menghubungkan 3 akun Gmail. Putuskan salah satu akun sebelum menambah yang baru.";
+    case "GMAIL_NOT_CONFIGURED":
+      return "Integrasi Gmail belum siap. Hubungi pengelola aplikasi untuk melengkapi pengaturan Google.";
+    case "GMAIL_OAUTH_DENIED":
+      return "Izin Google tidak diberikan. Akun Gmail belum terhubung.";
+    case "GMAIL_REFRESH_TOKEN_MISSING":
+      return "Google tidak memberikan izin simpan. Coba hubungkan lagi lalu setujui semua izin.";
+    case "GMAIL_REAUTH_REQUIRED":
+      return "Izin Gmail ini sudah berakhir. Hubungkan ulang akun Gmail untuk mengaktifkannya lagi.";
+    default:
+      return "Akun Gmail belum berhasil dihubungkan. Coba lagi.";
+  }
 }
 
 function withVersion(url: string | null, version: number): string | null {

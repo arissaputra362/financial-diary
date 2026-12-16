@@ -37,7 +37,29 @@ const TRANSACTION_PATH = "/api/transactions";
 
 export type TransactionActor = WalletActor;
 
-type CreateInput = CreateTransactionRequest & { source: "MANUAL" | "OCR" };
+type CreateInput = Omit<CreateTransactionRequest, "source"> & {
+  source: "MANUAL" | "OCR" | "GMAIL";
+};
+
+export type CreateGmailTransactionInput =
+  | {
+      type: "MONEY_IN" | "MONEY_OUT";
+      amountMinor: number;
+      category: CreateTransactionRequest["category"];
+      occurredAt: string;
+      merchant?: string | null;
+      note?: string | null;
+      walletId: string;
+    }
+  | {
+      type: "TRANSFER";
+      amountMinor: number;
+      occurredAt: string;
+      merchant?: string | null;
+      note?: string | null;
+      fromWalletId: string;
+      toWalletId: string;
+    };
 
 export class TransactionService {
   constructor(
@@ -52,6 +74,44 @@ export class TransactionService {
 
   createFromOcr(actor: TransactionActor, input: CreateTransactionRequest, idempotencyKey?: string): Promise<ServiceResult> {
     return this.create(actor, { ...input, source: "OCR" }, idempotencyKey);
+  }
+
+  /** Gmail auto-save/confirm path (Fitur 9). Amount/category/date are already Zod-validated. */
+  createFromGmail(
+    actor: TransactionActor,
+    input: CreateGmailTransactionInput,
+    idempotencyKey?: string,
+  ): Promise<ServiceResult> {
+    if (input.type === "TRANSFER") {
+      return this.create(
+        actor,
+        {
+          type: "TRANSFER",
+          amountMinor: input.amountMinor,
+          occurredAt: input.occurredAt,
+          merchant: input.merchant ?? undefined,
+          note: input.note ?? undefined,
+          fromWalletId: input.fromWalletId,
+          toWalletId: input.toWalletId,
+          source: "GMAIL",
+        },
+        idempotencyKey,
+      );
+    }
+    return this.create(
+      actor,
+      {
+        type: input.type,
+        amountMinor: input.amountMinor,
+        category: input.category,
+        occurredAt: input.occurredAt,
+        merchant: input.merchant ?? undefined,
+        note: input.note ?? undefined,
+        walletId: input.walletId,
+        source: "GMAIL",
+      },
+      idempotencyKey,
+    );
   }
 
   private async create(actor: TransactionActor, input: CreateInput, idempotencyKey?: string): Promise<ServiceResult> {
@@ -164,7 +224,7 @@ export class TransactionService {
         ...base,
         type: "MONEY_OUT",
         category: null,
-        source: "MANUAL",
+        source: input.source,
         transferGroupId,
         walletId: from.id,
       });
@@ -172,7 +232,7 @@ export class TransactionService {
         ...base,
         type: "MONEY_IN",
         category: null,
-        source: "MANUAL",
+        source: input.source,
         transferGroupId,
         walletId: to.id,
       });

@@ -10,7 +10,7 @@ import { cursorSchema, limitSchema } from "./common";
 export const TRANSACTION_TYPES = ["MONEY_IN", "MONEY_OUT", "TRANSFER"] as const;
 /** Types a row can actually be persisted as; used for read filters. */
 export const STORED_TRANSACTION_TYPES = ["MONEY_IN", "MONEY_OUT"] as const;
-export const TRANSACTION_SOURCES = ["MANUAL", "OCR", "IMPORT"] as const;
+export const TRANSACTION_SOURCES = ["MANUAL", "OCR", "IMPORT", "GMAIL"] as const;
 export const CREATABLE_TRANSACTION_SOURCES = ["MANUAL", "OCR"] as const;
 
 /** Canonical categories (A-09 / D-11). */

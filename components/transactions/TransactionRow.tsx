@@ -14,6 +14,7 @@ export interface TransactionRowProps {
   openLabel?: string;
   busy?: boolean;
   className?: string;
+  highlighted?: boolean;
   transferAmount?: "signed" | "raw";
 }
 
@@ -27,6 +28,7 @@ export function TransactionRow({
   openLabel,
   busy = false,
   className,
+  highlighted = false,
   transferAmount = "signed",
 }: TransactionRowProps) {
   const transfer = isTransferLeg(row);
@@ -39,7 +41,14 @@ export function TransactionRow({
     <>
       <CategoryIcon category={row.category} transfer={transfer} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium text-ink">{title}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[15px] font-medium text-ink">{title}</span>
+          {row.source === "GMAIL" ? (
+            <span className="shrink-0 rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-semibold text-green">
+              Gmail
+            </span>
+          ) : null}
+        </span>
         <span className="mt-0.5 block truncate text-xs text-ink-3">{subtitle}</span>
         {note ? (
           <span className="mt-0.5 block truncate text-[11px] leading-4 text-ink-3">{note}</span>
@@ -63,7 +72,13 @@ export function TransactionRow({
   );
 
   return (
-    <li className={className}>
+    <li
+      data-transaction-id={row.id}
+      className={cn(
+        className,
+        highlighted && "-mx-2 rounded-2xl bg-mint/60 px-2 ring-1 ring-success-border",
+      )}
+    >
       <div className="flex items-center gap-2 py-2">
         {onOpen ? (
           <button

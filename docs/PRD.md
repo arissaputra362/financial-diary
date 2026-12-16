@@ -345,6 +345,38 @@ Sebagai anggota keluarga, saya ingin mencatat dan memantau tabungan emas batanga
 
 ---
 
+### Fitur 9: Sinkronisasi Email Slip Gmail & Notifikasi PWA
+
+**Spec:** `docs/spec/feat-gmail-auto-sync.md`
+**Dev Plan:** `docs/dev-plan/feat-gmail-auto-sync.md`
+**Status:** Draft — menunggu approval PM
+
+**User Story**
+
+Sebagai anggota keluarga, saya ingin menghubungkan akun Gmail pribadi agar email slip transaksi dari bank atau e-wallet otomatis tercatat ke Financial Diary dan mengirimkan notifikasi ke HP saya (PWA), sehingga saya tidak lupa mencatat pengeluaran harian tanpa harus input manual satu per satu.
+
+**Acceptance Criteria**
+
+- [ ] AC-F9-1: User dapat mengaktifkan, mengatur preferensi, menguji, dan menonaktifkan notifikasi push PWA per perangkat di `/profile`.
+- [ ] AC-F9-2: Perangkat iOS yang belum terpasang ke Home Screen dan browser tanpa dukungan Push API menampilkan panduan/status yang jelas dalam bahasa awam.
+- [ ] AC-F9-3: User dapat menghubungkan hingga 3 akun Gmail aktif (`gmail.readonly`), mengatur mode catat otomatis, menjeda, dan memutuskan koneksi; token disimpan terenkripsi; satu alamat Gmail hanya boleh terhubung aktif ke satu anggota dalam satu household.
+- [ ] AC-F9-4: Email non-slip (OTP, login alert, promo, newsletter) disaring sebelum memanggil Gemini API.
+- [ ] AC-F9-5: Ekstraksi slip dari teks/lampiran email memakai Gemini structured output + re-validasi Zod fail-closed (termasuk bank/sumber & opsional 4 digit terakhir rekening) dengan tanggal `Asia/Jakarta` dan nominal presisi `NUMERIC(18,2)`.
+- [ ] AC-F9-6: Penentuan dompet memakai Smart Wallet Routing 3 lapis (rule eksplisit + auto-learning -> auto-match unik ke metadata bank dompet -> `NEEDS_REVIEW`/fallback opsional); auto-save (`source = GMAIL`) hanya terjadi jika dompet terpetakan jelas, `confidence >= 0.85`, mata uang IDR, dan bukan duplikat.
+- [ ] AC-F9-7: Pemrosesan idempoten per `gmailMessageId` dan mendeteksi potensi duplikat lintas-email maupun lintas-anggota pada dompet `SHARING` sebelum auto-save.
+- [ ] AC-F9-8: Setiap transaksi tercatat otomatis, slip perlu konfirmasi, atau kebutuhan sambung ulang Gmail mengirimkan notifikasi Web Push ke HP user dengan deep-link langsung ke item terkait.
+- [ ] AC-F9-9: User dapat mengonfirmasi/mengedit/mengabaikan slip `NEEDS_REVIEW` (dengan opsi mengingat mapping dompet untuk transaksi berikutnya) serta mengedit atau soft-delete (dengan undo 5 detik) transaksi hasil Gmail.
+- [ ] AC-F9-10: Koneksi Gmail, aturan mapping, draft email, dan subscription push terisolasi privat per user (Owner tidak dapat mengakses email anggota lain) dan berhenti diproses saat keanggotaan dicabut.
+
+**Batasan (Out of Scope)**
+
+- Penyedia email selain Gmail (Outlook, Yahoo, IMAP custom).
+- Izin tulis/hapus/balas email di Gmail.
+- Impor massal arsip email lama berbulan-bulan (gunakan fitur impor mutasi).
+- Aplikasi mobile native (notifikasi memakai PWA Web Push).
+
+---
+
 ## Status Lifecycle Fitur
 
 `Draft → Spec Ready → Dev Plan Ready → In Progress → QA Review → QA Passed → Release Approved`
@@ -360,6 +392,7 @@ Sebagai anggota keluarga, saya ingin mencatat dan memantau tabungan emas batanga
 | Extension F6: Label bank/penyedia + Quick Add (T-011) | Done, QA PASS WITH RISKS and PM task accepted (2026-10-22); release approval remains T-008 |
 | Laporan Bulanan (F7) | QA Passed (2026-10-25, PASS WITH RISKS; release approval belum diberikan PM) |
 | Tabungan Logam Mulia & Emas Perhiasan (F8) | In Progress |
+| Sinkronisasi Email Slip Gmail & Notifikasi PWA (F9) | Draft — menunggu approval PM |
 
 ## Ketergantungan Antar Fitur
 

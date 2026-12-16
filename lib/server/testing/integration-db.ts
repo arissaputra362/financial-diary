@@ -86,6 +86,10 @@ export async function cleanupIntegrationFixtures(
   await prisma.personalBudget.deleteMany({ where: { householdId: fixtures.householdId } });
   await prisma.advisorInsight.deleteMany({ where: { householdId: fixtures.householdId } });
   await prisma.savingsGoal.deleteMany({ where: { householdId: fixtures.householdId } });
+  await prisma.gmailSyncItem.deleteMany({ where: { householdId: fixtures.householdId } });
+  await prisma.gmailWalletRule.deleteMany({ where: { householdId: fixtures.householdId } });
+  await prisma.gmailConnection.deleteMany({ where: { householdId: fixtures.householdId } });
+  await prisma.pushSubscription.deleteMany({ where: { householdId: fixtures.householdId } });
   await prisma.transaction.deleteMany({ where: { householdId: fixtures.householdId } });
   await prisma.wallet.deleteMany({ where: { householdId: fixtures.householdId } });
   /* T-011: custom institutions are user-scoped and block user deletion (RESTRICT). */

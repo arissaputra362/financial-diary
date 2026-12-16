@@ -64,6 +64,9 @@ function buildHarness(role = "OWNER") {
     budget,
     goals: {} as AuthenticatedContext["goals"],
     advisor: {} as AuthenticatedContext["advisor"],
+    notifications: {} as AuthenticatedContext["notifications"],
+    gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
+    gmailSync: {} as AuthenticatedContext["gmailSync"],
   };
   return { context, store };
 }

@@ -11,6 +11,8 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { accessDeniedForStatus, unauthorized } from "./errors";
 import { createAuthRepositories } from "./repositories/auth";
+import { createGmailRepository } from "./repositories/gmail";
+import { createNotificationRepository } from "./repositories/notifications";
 import {
   createBudgetCycleRepository,
   createBudgetRepository,
@@ -44,6 +46,12 @@ import type { LedgerTransaction, PlanningTransaction } from "./services/types";
 import { createVercelBlobStore, createVercelImportTempStorage } from "./providers/blob";
 import { createGeminiOcrProvider } from "./providers/ocr";
 import { createGeminiAdvisorProvider } from "./providers/advisor";
+import { createGmailApiProvider } from "./providers/gmail";
+import { createGeminiGmailParserProvider } from "./providers/gmail-parser";
+import { createWebPushProvider } from "./providers/web-push";
+import { GmailIntegrationService } from "./services/gmail-integration";
+import { GmailSyncService } from "./services/gmail-sync";
+import { NotificationService } from "./services/notifications";
 
 export type Services = {
   auth: AuthService;
@@ -58,6 +66,9 @@ export type Services = {
   budget: BudgetService;
   goals: GoalService;
   advisor: AdvisorService;
+  notifications: NotificationService;
+  gmailIntegration: GmailIntegrationService;
+  gmailSync: GmailSyncService;
 };
 
 /*
@@ -124,11 +135,16 @@ export function createServices(): Services {
     periods,
   );
   const reports = new ReportService(createReportRepository(prisma), periods);
+  const transactionService = new TransactionService(ledgerRepos, ledgerTransaction, idempotency);
+  const notificationService = new NotificationService(
+    createNotificationRepository(prisma),
+    createWebPushProvider(),
+  );
 
   return {
     auth: new AuthService(repos, transaction),
     family: new FamilyService(repos),
-    transactions: new TransactionService(ledgerRepos, ledgerTransaction, idempotency),
+    transactions: transactionService,
     wallets: new WalletService(ledgerRepos, ledgerTransaction, idempotency),
     institutions: new InstitutionService(ledgerRepos, ledgerTransaction, idempotency),
     imports: new ImportService(
@@ -150,6 +166,18 @@ export function createServices(): Services {
     budget,
     goals: new GoalService(planningRepos, planningTransaction),
     advisor: new AdvisorService(planningRepos, planningTransaction, createGeminiAdvisorProvider()),
+    notifications: notificationService,
+    gmailIntegration: new GmailIntegrationService(
+      createGmailRepository(prisma),
+      createGmailApiProvider(),
+    ),
+    gmailSync: new GmailSyncService(
+      createGmailRepository(prisma),
+      transactionService,
+      notificationService,
+      createGmailApiProvider(),
+      createGeminiGmailParserProvider(),
+    ),
   };
 }
 
@@ -171,6 +199,9 @@ export type AuthenticatedContext = {
   budget: BudgetService;
   goals: GoalService;
   advisor: AdvisorService;
+  notifications: NotificationService;
+  gmailIntegration: GmailIntegrationService;
+  gmailSync: GmailSyncService;
 };
 
 /**
@@ -211,5 +242,8 @@ export async function authenticatedRequest(
     budget: services.budget,
     goals: services.goals,
     advisor: services.advisor,
+    notifications: services.notifications,
+    gmailIntegration: services.gmailIntegration,
+    gmailSync: services.gmailSync,
   };
 }
