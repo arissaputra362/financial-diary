@@ -117,12 +117,27 @@ Use cards when grouping information or actions materially improves comprehension
 3. Actionable insight.
 4. Supporting activity.
 
-## 9. Motion
+## 9. Motion and Tactile Interactivity
 
-- Use short, subtle transitions for state changes.
-- Avoid continuous decorative animation.
-- Respect reduced-motion preferences.
-- Mascot animation, if approved, must be optional and non-blocking.
+Financial Diary uses **purposeful, tactile, physics-driven motion** (`MOTION 2`, lightweight budget per `docs/adr/ADR-011-lightweight-motion-architecture.md`). Motion clarifies spatial hierarchy, confirms touch input immediately, and never blocks user interaction or inflates page load.
+
+### 9.1 Motion tokens
+
+| Token | Physics / Curve | Usage |
+|---|---|---|
+| `spring-snappy` | `stiffness: 520, damping: 34, mass: 0.8` | Liquid Pill glide (`SegmentedControl`), nav active pill (`BottomNav`, `FloatingNavbar`), icon micro-bounce. |
+| `spring-sheet` | `stiffness: 380, damping: 36, mass: 1` | Mobile `MotionSheet` snap/dismiss, `Lainnya` popover, `UndoToast` entrance/exit. |
+| `ease-out-quint` | `cubic-bezier(0.22, 1, 0.36, 1)` (150–200 ms) | CSS micro-press (`scale(0.97)`), route content entrance (`180 ms`), desktop modal scale-fade, progress bar morph. |
+
+### 9.2 Signature component behaviors
+
+- **Liquid Pill (`SegmentedControl`):** One shared pill indicator glides across options using spring layout projection, swells subtly on press (`scale(1.03)` + soft shadow), and supports horizontal finger drag/scrub across options as well as tap and Arrow/Home/End keys.
+- **Physics Bottom Sheet (`MotionSheet`):** Mobile sheets (`< 640px`) render a top drag-handle pill and follow vertical finger drag 1:1 (`overscroll-behavior-y: contain`). Clean/read-only sheets dismiss on downward flick or threshold; dirty or submitting form sheets apply rubber-band resistance and snap back so user input is never lost accidentally. Desktop dialogs (`>= 640px`) use centered spring scale-fade without vertical drag.
+- **Rolling Financial Numbers (`AnimatedAmount`):** Primary totals and reactive summaries render their exact server value immediately on initial paint (never counting up from `Rp 0`), then roll digits smoothly (`@number-flow/react`, `tabular-nums`) when scope, period, scrubbed chart day, or mutations change the amount. Privacy toggle (`Eye` / `EyeOff`) crossfades with a brief blur-morph. Long transaction rows stay static `tabular-nums`.
+- **Interactive Charts & AI Scan:** Daily bar and balance area charts support direct horizontal touch-scrubbing alongside keyboard controls. Category donut slices highlight interactively on tap/hover while keeping `@media print` static. Receipt and gold AI scanning displays a GPU-composited emerald scan beam over the photo preview followed by a staggered reveal of review fields.
+- **Institution-Tinted Wallet Cards (`WalletCard`):** Wallet cards map recognized Indonesian bank and e-wallet names to accessible dark gradient themes (royal blue, navy-gold, warm coral-orange, plum, sky-teal, emerald fallback) while strictly retaining generic monogram initials (never bank logos, card numbers, CVV, or bank-integration claims).
+- **Multi-Angle Contextual Mascot (`FinnyMascot`):** Rendered as a lightweight inline layered SVG rig (`~3.8 KB` gzipped, unique gradient IDs, zero external image/Lottie downloads) matching the sage-green sprout hood character concept across 6 anatomical angles (`front`, `threeQuarterLeft`, `threeQuarterRight`, `side`, `peeking`, `back`) and 4 functional moods (`cheerful`, `mindful`, `celebrate`, `scanning`). Used only in high-value contextual moments (Home budget tip, Goal celebration, AI OCR/Gold scan progress, primary Empty States, and Pending Approval waiting room), never in dense transaction rows or error states, with single-cycle tap reactions (0% idle CPU).
+- **Lightweight & Accessibility Guardrails:** Animate only `transform` and `opacity`; avoid full-screen mobile `backdrop-blur`, continuous idle loops on work screens, and global layout projection on paginated lists. Respect `prefers-reduced-motion: reduce` everywhere, and trigger optional light Android haptic pulses (`navigator.vibrate(8)`) only on explicit user gestures when supported.
 
 ## 10. Theme implementation
 

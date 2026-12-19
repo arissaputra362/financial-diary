@@ -14,6 +14,7 @@ Semua keputusan bersifat **FINAL** dan menutup konflik arsitektur F-1..F-4 (WO-0
 | [ADR-006](ADR-006-service-repository-model.md) | Service → Repository → Model | `lib/server/services/`, `lib/server/repositories/`, `lib/server/errors.ts`, `prisma/schema.prisma`, `types/` (DTO camelCase); repository wajib terima `householdId` scope; Prisma client extension + extended-unique where; tabel aturan layer; tabel route kanonik A-31. |
 | [ADR-007](ADR-007-free-tier-deployment.md) | Deployment gratis Vercel + Neon | Vercel Hobby + Neon free; build tanpa DB (`prisma generate` saja, `migrate deploy` manual/CI); runtime Node.js untuk route Prisma; secret server-side; retensi idempotency 24 jam + purge, session purge, insight maks ~10/household. |
 | [ADR-008](ADR-008-receipt-storage-blob.md) | Storage struk Vercel Blob | ≤4.194.304 byte (4MB) — A-02; mime jpeg/png/webp; dedup `UNIQUE(household_id, content_sha256)`; upload server-proxied; orphan-blob cleanup = backlog. |
+| [ADR-011](ADR-011-lightweight-motion-architecture.md) | Arsitektur animasi taktil ringan | Hybrid CSS GPU compositor + async `<LazyMotion strict>` (`motion/react` `m.*`) + `@number-flow/react`; tambahan First-Load JS <= +8 KB gzipped; 0 FLIP pada baris list diam; `MotionSheet` & Liquid Pill berbasis `MotionValue`; patuh `prefers-reduced-motion` dan `@media print` (nomor 009–010 dicadangkan untuk branch paralel Gmail/PWA). |
 
 ## Sumber
 
