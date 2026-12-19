@@ -57,7 +57,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || isLoading}
         aria-busy={isLoading || undefined}
         className={cn(
-          "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-colors",
+          "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-[transform,background-color,color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97]",
           "disabled:cursor-not-allowed disabled:border-transparent disabled:bg-chip-slate disabled:text-ink-2 disabled:shadow-none disabled:active:scale-100",
           variantClasses[variant],
           sizeClasses[size],
