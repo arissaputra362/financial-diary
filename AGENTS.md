@@ -289,6 +289,7 @@ Every feature follows the DDD workflow before any code is written:
 - **Dev Plan is a living document.** The Progress Log and Keputusan Teknis (technical decisions) tables must be updated every coding session.
 - **Behavior deviations update the Spec first.** If implementation must differ from the Spec, update the Spec (and get PM approval) before changing code.
 - **QA verifies against Spec AC.** Acceptance criteria in the Spec are the QA test basis.
+- **Keep E2E regression in sync.** Whenever a feature is added or a user-facing flow/selector changes, update `e2e/full-regression.spec.ts` (or the matching `e2e/*.spec.ts`) in the same session and verify with `bun run test:regression` before shipping.
 - **Design docs are designer-owned.** `docs/design/` is maintained by the UI/UX Designer. UI features require design sign-off before Dev Plan approval, and UI implementation must follow the approved design docs.
 - **PM records release approval in the Dev Plan.** A feature is not released until the PM signs off in the Dev Plan.
 - **Tickets and the control document TASK-PLAN.md live outside the repo** at `../tickets/` (A-34); only PRD, Spec, and Dev Plan are living documentation inside the repo.
