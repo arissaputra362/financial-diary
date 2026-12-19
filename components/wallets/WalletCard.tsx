@@ -1,7 +1,9 @@
 "use client";
 
 import { Landmark, MoreHorizontal } from "lucide-react";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import { formatIDR } from "@/lib/format";
+import { resolveWalletCardTheme } from "@/lib/wallet-themes";
 import { cn } from "@/lib/utils";
 import type { WalletCardDTO } from "@/types/api";
 import { ScopePill } from "./scope";
@@ -12,14 +14,36 @@ export interface WalletCardProps {
   onManage: (wallet: WalletCardDTO) => void;
 }
 
+const MONOGRAM_NOISE_WORDS = new Set([
+  "PT",
+  "TBK",
+  "PERSERO",
+  "LTD",
+  "AG",
+  "LIMITED",
+  "NA",
+  "N",
+  "A",
+  "DAN",
+]);
+
 /* Initials only. This is a generic monogram, never a copy of a bank's logo. */
 function institutionMonogram(name: string): string {
   const cleaned = name.replace(/[^A-Za-z0-9 ]/g, " ").trim();
-  const words = cleaned.split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
+  const rawWords = cleaned.split(/\s+/).filter(Boolean);
+  const meaningful = rawWords.filter((word) => !MONOGRAM_NOISE_WORDS.has(word.toUpperCase()));
+  const words = meaningful.length > 0 ? meaningful : rawWords;
+  if (words.length >= 3) {
+    return words
+      .slice(0, 3)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase();
+  }
+  if (words.length === 2) {
     return (words[0][0] + words[1][0]).toUpperCase();
   }
-  return (cleaned.slice(0, 3) || "B").toUpperCase();
+  return ((words[0] ?? cleaned).slice(0, 3) || "B").toUpperCase();
 }
 
 /**
@@ -34,14 +58,14 @@ export function WalletCard({ wallet, onOpen, onManage }: WalletCardProps) {
   const institutionLabel = wallet.institution ? `, ${wallet.institution.name}` : "";
   const label = `${wallet.name}${institutionLabel}, ${shared ? "Bersama" : "Pribadi"}, tersedia ${formatIDR(wallet.balanceMinor)}, buka detail`;
   const monogram = wallet.institution ? institutionMonogram(wallet.institution.name) : null;
+  const theme = resolveWalletCardTheme(wallet.institution?.name, wallet.scope);
 
   return (
     <div
+      style={{ backgroundImage: theme.gradient }}
+      data-wallet-theme={theme.key}
       className={cn(
         "relative flex min-h-40 min-w-0 flex-1 flex-col overflow-hidden rounded-3xl p-4 text-white shadow-bento",
-        shared
-          ? "bg-[linear-gradient(135deg,#1a8a5e_0%,#0e5a3b_52%,#0a3a26_100%)]"
-          : "bg-[linear-gradient(135deg,#0f766e_0%,#115e59_52%,#0d3b37_100%)]",
       )}
     >
       <div
@@ -67,7 +91,7 @@ export function WalletCard({ wallet, onOpen, onManage }: WalletCardProps) {
         type="button"
         onClick={() => onOpen(wallet)}
         aria-label={label}
-        className="relative mt-3 w-full flex-1 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        className="relative mt-3 w-full flex-1 rounded-xl text-left transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         <span className="block min-w-0">
           <span className="block truncate text-base font-semibold text-white">{wallet.name}</span>
@@ -89,7 +113,7 @@ export function WalletCard({ wallet, onOpen, onManage }: WalletCardProps) {
               : "mt-2 block whitespace-nowrap text-2xl font-semibold tabular-nums text-white"
           }
         >
-          {formatIDR(wallet.balanceMinor)}
+          <AnimatedAmount amountMinor={wallet.balanceMinor} />
         </span>
       </button>
 
@@ -98,7 +122,7 @@ export function WalletCard({ wallet, onOpen, onManage }: WalletCardProps) {
         <button
           type="button"
           onClick={() => onManage(wallet)}
-          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-white/90 hover:bg-white/15"
+          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-white/90 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.985] hover:bg-white/15"
         >
           <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           Kelola

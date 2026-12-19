@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
 import { INSTITUTION_NAME_MAX_LENGTH, normalizeInstitutionName } from "@/lib/institution-name";
 import type {
@@ -45,12 +44,6 @@ export function InstitutionQuickAddSheet({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  const { closing, requestClose } = useAnimatedClose(onClose);
-  useDialogFocusTrap(open, panelRef, requestClose);
-
-  if (!open) return null;
 
   const normalized = normalizeInstitutionName(name);
   const officialMatch = normalized
@@ -128,20 +121,17 @@ export function InstitutionQuickAddSheet({
   };
 
   return (
-    <div
-      className={`modal-overlay fixed inset-0 z-[90] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4${closing ? " modal-closing-overlay" : ""}`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) requestClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={onClose}
+      dirty={name.trim().length > 0}
+      busy={submitting}
+      ariaLabelledBy="institution-add-title"
+      zIndexClassName="z-[90]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="institution-add-title"
-        className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6${closing ? " modal-closing-panel" : ""}`}
-      >
+      {({ requestClose }) => (
+        <>
         <div className="flex items-center justify-between">
           <h2 id="institution-add-title" className="text-lg font-semibold tracking-tight text-ink">
             Tambah bank atau penyedia
@@ -221,7 +211,8 @@ export function InstitutionQuickAddSheet({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

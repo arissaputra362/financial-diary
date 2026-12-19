@@ -3,12 +3,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Archive, Check, Plus, RotateCcw, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/Input";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { apiRequest } from "@/lib/api-client";
-import { institutionMatchesQuery, normalizeInstitutionName } from "@/lib/institution-name";
+import { normalizeInstitutionName, rankInstitutionsByQuery } from "@/lib/institution-name";
 import { cn } from "@/lib/utils";
 import type {
   BankInstitutionDTO,
@@ -74,7 +73,6 @@ function archivedStatusLabel(archivedAt: string | null): string {
   route, nav, or global management sheet is added.
 */
 export function BankPickerSheet({ open, current, onClose, onSelect }: BankPickerSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -141,8 +139,8 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
     if (focusRequest.target === "active-tab") {
       document.getElementById("bank-private-tab-active")?.focus();
     } else {
-      panelRef.current
-        ?.querySelector<HTMLElement>(`[data-private-focus="${focusRequest.target}"]`)
+      document
+        .querySelector<HTMLElement>(`[data-private-focus="${focusRequest.target}"]`)
         ?.focus();
     }
   }, [focusRequest]);
@@ -157,22 +155,11 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
     setReloadToken((token) => token + 1);
   };
 
-  const { closing, requestClose } = useAnimatedClose(onClose);
-  useDialogFocusTrap(open, panelRef, requestClose);
-
-  if (!open) return null;
-
   const normalizedQuery = normalizeInstitutionName(query);
-  const official = normalizedQuery
-    ? state.official.filter((row) => institutionMatchesQuery(normalizeInstitutionName(row.name), query))
-    : state.official;
-  const custom = normalizedQuery
-    ? state.custom.filter((row) => institutionMatchesQuery(normalizeInstitutionName(row.name), query))
-    : state.custom;
+  const official = normalizedQuery ? rankInstitutionsByQuery(state.official, query) : state.official;
+  const custom = normalizedQuery ? rankInstitutionsByQuery(state.custom, query) : state.custom;
   const archivedCustom = normalizedQuery
-    ? state.archivedCustom.filter((row) =>
-        institutionMatchesQuery(normalizeInstitutionName(row.name), query),
-      )
+    ? rankInstitutionsByQuery(state.archivedCustom, query)
     : state.archivedCustom;
 
   const currentInList = current
@@ -191,12 +178,12 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
 
   const choose = (choice: WalletInstitutionDTO) => {
     onSelect(choice);
-    requestClose();
+    onClose();
   };
 
   const chooseManual = () => {
     onSelect(null);
-    requestClose();
+    onClose();
   };
 
   const resetManagementFeedback = () => {
@@ -330,26 +317,16 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
 
   return (
     <>
-      <div
-        className={cn(
-          "modal-overlay fixed inset-0 z-[80] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-          closing && "modal-closing-overlay",
-        )}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) requestClose();
-        }}
+      <MotionSheet
+        open={open}
+        onClose={onClose}
+        busy={busyId !== null}
+        ariaLabelledBy="bank-picker-title"
+        zIndexClassName="z-[80]"
+        panelClassName="max-w-lg p-5 sm:p-6"
       >
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          tabIndex={-1}
-          aria-labelledby="bank-picker-title"
-          className={cn(
-            "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
-            closing && "modal-closing-panel",
-          )}
-        >
+        {({ requestClose }) => (
+        <>
           <div className="flex items-center justify-between">
             <h2 id="bank-picker-title" className="text-lg font-semibold tracking-tight text-ink">
               Pilih bank atau penyedia
@@ -357,8 +334,9 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
             <button
               type="button"
               onClick={requestClose}
+              disabled={busyId !== null}
               aria-label="Tutup pilih bank atau penyedia"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle disabled:cursor-not-allowed disabled:opacity-50"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -519,8 +497,9 @@ export function BankPickerSheet({ open, current, onClose, onSelect }: BankPicker
             </div>
           )}
 
-        </div>
-      </div>
+        </>
+        )}
+      </MotionSheet>
 
       <InstitutionQuickAddSheet
         key={quickAddOpen ? `add-${query}` : "add-closed"}

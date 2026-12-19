@@ -1,14 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { isValidMoneyAmount } from "@/lib/money-input";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { WalletDTO, WalletInstitutionDTO, WalletScope } from "@/types/api";
@@ -44,15 +43,15 @@ export function WalletFormSheet({ open, mode, wallet, onClose, onSaved }: Wallet
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  const { closing, requestClose } = useAnimatedClose(onClose);
-  useDialogFocusTrap(open, panelRef, requestClose);
 
   const locked = mode === "edit" && (wallet?.openingBalanceLocked ?? false);
   const openingMinor = openingDigits ? Number(openingDigits) : 0;
-
-  if (!open) return null;
+  const dirty =
+    name !== (wallet?.name ?? "") ||
+    purpose !== (wallet?.purpose ?? "") ||
+    scope !== (wallet?.scope ?? "PERSONAL") ||
+    openingDigits !== (mode === "edit" && wallet ? String(wallet.openingBalanceMinor) : "") ||
+    institutionDirty;
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -128,26 +127,17 @@ export function WalletFormSheet({ open, mode, wallet, onClose, onSaved }: Wallet
 
   return (
     <>
-      <div
-        className={cn(
-          "modal-overlay fixed inset-0 z-[70] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-          closing && "modal-closing-overlay",
-        )}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) requestClose();
-        }}
+      <MotionSheet
+        open={open}
+        onClose={onClose}
+        dirty={dirty}
+        busy={submitting}
+        ariaLabelledBy="wallet-form-title"
+        zIndexClassName="z-[70]"
+        panelClassName="max-w-lg p-5 sm:p-6"
       >
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="wallet-form-title"
-        className={cn(
-          "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
-          closing && "modal-closing-panel",
-        )}
-      >
+        {({ requestClose }) => (
+        <>
         <div className="flex items-center justify-between">
           <h2 id="wallet-form-title" className="text-lg font-semibold tracking-tight text-ink">
             {mode === "create" ? "Buat dompet" : "Ubah dompet"}
@@ -327,8 +317,9 @@ export function WalletFormSheet({ open, mode, wallet, onClose, onSaved }: Wallet
             </Button>
           </div>
         </form>
-        </div>
-      </div>
+        </>
+        )}
+      </MotionSheet>
 
       {pickerOpen ? (
         <BankPickerSheet

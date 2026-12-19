@@ -1,11 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Archive, Plus, RotateCcw, X } from "lucide-react";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { MotionSheet } from "@/components/ui/MotionSheet";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { formatIDR } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { WalletDTO } from "@/types/api";
 import { ScopePill, WalletMark } from "./scope";
 import { useWallets } from "./useWallets";
@@ -37,34 +36,17 @@ export function WalletManageSheet({
 }: WalletManageSheetProps) {
   const [tab, setTab] = useState<"active" | "archived">(initialTab);
   const { wallets, loading, error, reload } = useWallets(tab, open);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  const { closing, requestClose } = useAnimatedClose(onClose);
-  useDialogFocusTrap(open, panelRef, requestClose);
-
-  if (!open) return null;
 
   return (
-    <div
-      className={cn(
-        "modal-overlay fixed inset-0 z-[75] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-        closing && "modal-closing-overlay",
-      )}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={onClose}
+      ariaLabelledBy="wallet-manage-title"
+      zIndexClassName="z-[75]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="wallet-manage-title"
-        className={cn(
-          "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
-          closing && "modal-closing-panel",
-        )}
-      >
+      {({ requestClose }) => (
+        <>
         <div className="flex items-center justify-between">
           <h2 id="wallet-manage-title" className="text-lg font-semibold tracking-tight text-ink">
             Kelola dompet
@@ -79,28 +61,16 @@ export function WalletManageSheet({
           </button>
         </div>
 
-        <div className="mt-4 flex gap-1 rounded-full bg-surface-subtle p-1" role="tablist" aria-label="Daftar dompet">
-          {(
-            [
-              ["active", "Aktif"],
-              ["archived", "Arsip"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              onClick={() => setTab(value)}
-              className={cn(
-                "flex min-h-11 flex-1 items-center justify-center rounded-full text-sm font-semibold transition-colors",
-                tab === value ? "bg-card text-ink shadow-sm" : "text-ink-2",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Daftar dompet"
+          value={tab}
+          options={[
+            { value: "active", label: "Aktif" },
+            { value: "archived", label: "Arsip" },
+          ]}
+          onChange={setTab}
+          className="mt-4 w-full"
+        />
 
         <div className="mt-4 space-y-2">
           {loading ? (
@@ -180,7 +150,8 @@ export function WalletManageSheet({
           <Plus className="h-4 w-4" aria-hidden="true" />
           Buat dompet baru
         </button>
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

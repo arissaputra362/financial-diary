@@ -1,10 +1,8 @@
 "use client";
 
-import { useRef } from "react";
 import { Archive, Nfc, Pencil, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { WalletDTO } from "@/types/api";
@@ -24,35 +22,18 @@ export interface WalletDetailSheetProps {
   SHARING wallets only.
 */
 export function WalletDetailSheet({ wallet, onClose, onEdit, onArchive, onRestore }: WalletDetailSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const { closing, requestClose } = useAnimatedClose(onClose);
-  useDialogFocusTrap(wallet !== null, panelRef, requestClose);
-
-  if (!wallet) return null;
-
-  const archived = wallet.archivedAt !== null;
+  const archived = wallet?.archivedAt != null && wallet?.archivedAt !== null;
 
   return (
-    <div
-      className={cn(
-        "modal-overlay fixed inset-0 z-[70] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-        closing && "modal-closing-overlay",
-      )}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={wallet !== null}
+      onClose={onClose}
+      ariaLabelledBy="wallet-detail-title"
+      zIndexClassName="z-[70]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="wallet-detail-title"
-        className={cn(
-          "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
-          closing && "modal-closing-panel",
-        )}
-      >
+      {({ requestClose }) => (wallet ? (
+        <>
         <div className="flex items-center justify-between">
           <h2 id="wallet-detail-title" className="text-lg font-semibold tracking-tight text-ink">
             Detail dompet
@@ -136,8 +117,9 @@ export function WalletDetailSheet({ wallet, onClose, onEdit, onArchive, onRestor
             </Button>
           ) : null}
         </div>
-      </div>
-    </div>
+        </>
+      ) : null)}
+    </MotionSheet>
   );
 }
 

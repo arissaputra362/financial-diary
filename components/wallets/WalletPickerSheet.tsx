@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Plus, Search, X } from "lucide-react";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { WalletDTO } from "@/types/api";
@@ -38,7 +37,6 @@ export function WalletPickerSheet({
   recentWalletIds,
 }: WalletPickerSheetProps) {
   const { wallets, loading, error, reload } = useWallets("active", open);
-  const panelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState<WalletScopeFilter>("ALL");
   const [storedRecentIds, setStoredRecentIds] = useState<string[]>([]);
@@ -48,13 +46,12 @@ export function WalletPickerSheet({
     focusedId: string | null;
   } | null>(null);
 
-  const { closing, requestClose } = useAnimatedClose(() => {
+  const handleClose = () => {
     setQuery("");
     setScopeFilter("ALL");
     setSession(null);
     onClose();
-  });
-  useDialogFocusTrap(open, panelRef, requestClose);
+  };
 
   // Hydrate recent ids on mount/open only when the caller did not supply them.
   useEffect(() => {
@@ -87,8 +84,6 @@ export function WalletPickerSheet({
     [wallets, query, scopeFilter, excludeWalletId, effectiveRecentIds],
   );
 
-  if (!open) return null;
-
   const visibleOrder = [
     ...(showRecentSection ? recentWallets : []),
     ...sharedWallets,
@@ -102,12 +97,6 @@ export function WalletPickerSheet({
   const tabbableId =
     focusedId && visibleOrder.some((wallet) => wallet.id === focusedId) ? focusedId : entryId;
 
-  const handleClose = () => {
-    setQuery("");
-    setScopeFilter("ALL");
-    requestClose();
-  };
-
   const handleSelectWallet = (wallet: WalletDTO) => {
     onSelect(wallet);
     handleClose();
@@ -120,28 +109,23 @@ export function WalletPickerSheet({
   };
 
   return (
-    <div
-      className={cn(
-        "modal-overlay fixed inset-0 z-[80] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-        closing && "modal-closing-overlay",
-      )}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) handleClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={handleClose}
+      ariaLabelledBy="wallet-picker-title"
+      zIndexClassName="z-[80]"
+      panelClassName="flex max-h-[88vh] max-w-lg flex-col overflow-hidden p-0 sm:max-h-[82vh]"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="wallet-picker-title"
-        className={cn(
-          "flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-card-border bg-card shadow-2xl sm:max-h-[82vh] sm:rounded-3xl",
-          closing && "modal-closing-panel",
-        )}
-      >
+      {({ requestClose }) => {
+        const closeFromButton = () => {
+          setQuery("");
+          setScopeFilter("ALL");
+          setSession(null);
+          requestClose();
+        };
+        return (
+        <>
         <div className="shrink-0 border-b border-card-border px-5 pt-3 pb-3.5 sm:px-6 sm:pt-5">
-          <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-input-border sm:hidden" aria-hidden="true" />
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h2 id="wallet-picker-title" className="truncate text-lg font-semibold tracking-tight text-ink">
@@ -155,7 +139,7 @@ export function WalletPickerSheet({
             </div>
             <button
               type="button"
-              onClick={handleClose}
+              onClick={closeFromButton}
               aria-label="Tutup"
               className="-mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
             >
@@ -341,8 +325,10 @@ export function WalletPickerSheet({
             </button>
           </div>
         ) : null}
-      </div>
-    </div>
+        </>
+        );
+      }}
+    </MotionSheet>
   );
 }
 

@@ -13,6 +13,7 @@
 import {
   INSTITUTION_NAME_MAX_LENGTH,
   normalizeInstitutionName,
+  scoreInstitutionMatch,
 } from "@/lib/institution-name";
 import type {
   BankInstitutionDTO,
@@ -126,16 +127,26 @@ export class InstitutionService {
   async list(actor: WalletActor, query?: string): Promise<InstitutionListDTO> {
     const normalizedQuery = query ? normalizeInstitutionName(query) : "";
     const [official, custom, archivedCustom] = await Promise.all([
-      this.repos.institution.listOfficialActive(normalizedQuery || undefined),
+      this.repos.institution.listOfficialActive(),
       this.repos.institution.listCustomByUser(actor.userId, "active"),
       this.repos.institution.listCustomByUser(actor.userId, "archived"),
     ]);
-    const filter = (rows: UserCustomInstitutionRecord[]) =>
-      normalizedQuery ? rows.filter((row) => row.normalizedName.includes(normalizedQuery)) : rows;
+    const filterAndRank = <T extends { normalizedName: string }>(rows: T[]): T[] => {
+      if (!normalizedQuery) return rows;
+      return rows
+        .map((row, index) => ({
+          row,
+          index,
+          score: scoreInstitutionMatch(row.normalizedName, normalizedQuery),
+        }))
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score || a.index - b.index)
+        .map((entry) => entry.row);
+    };
     return {
-      official: official.map(toBankInstitutionDTO),
-      custom: filter(custom).map(toCustomInstitutionDTO),
-      archivedCustom: filter(archivedCustom).map(toCustomInstitutionDTO),
+      official: filterAndRank(official).map(toBankInstitutionDTO),
+      custom: filterAndRank(custom).map(toCustomInstitutionDTO),
+      archivedCustom: filterAndRank(archivedCustom).map(toCustomInstitutionDTO),
     };
   }
 
