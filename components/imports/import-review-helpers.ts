@@ -151,6 +151,31 @@ export function computeImportFilterCounts(
   };
 }
 
+export function adjustImportBatchCountsForRow(
+  counts: ImportBatchCountsDTO,
+  previousStatus: ImportDraftRowDTO["reviewStatus"],
+  nextStatus: ImportDraftRowDTO["reviewStatus"],
+): ImportBatchCountsDTO {
+  if (previousStatus === nextStatus) return counts;
+
+  const countKey = (status: ImportDraftRowDTO["reviewStatus"]): keyof ImportBatchCountsDTO | null => {
+    if (status === "READY") return "ready";
+    if (status === "NEEDS_REVIEW") return "needsReview";
+    if (status === "DUPLICATE_CANDIDATE") return "duplicates";
+    if (status === "INVALID") return "invalid";
+    if (status === "SKIPPED") return "skipped";
+    if (status === "SAVED") return "saved";
+    return null;
+  };
+
+  const next = { ...counts };
+  const previousKey = countKey(previousStatus);
+  const nextKey = countKey(nextStatus);
+  if (previousKey) next[previousKey] = Math.max(0, next[previousKey] - 1);
+  if (nextKey) next[nextKey] += 1;
+  return next;
+}
+
 export function buildTypeChangePatch(
   nextType: ImportDraftRowType,
   currentCategory: string | null,

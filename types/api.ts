@@ -530,6 +530,11 @@ export type ImportDraftRowStatus =
 
 export type ImportDraftRowType = "MONEY_IN" | "MONEY_OUT" | "TRANSFER";
 
+export const IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE =
+  "Keterangan menunjukkan kemungkinan transfer masuk. Jika dana berasal dari dompet sendiri, lewati baris ini agar tidak dihitung sebagai pemasukan. Jika dari pihak lain, konfirmasikan sebagai uang masuk.";
+export const IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE =
+  "Arah transfer belum jelas dari file. Pilih jenis transaksi yang sesuai sebelum mengikutkan baris ini.";
+
 export type ImportBatchFormat = "CSV" | "XLSX" | "PDF_TEXT";
 
 export type ImportBatchCountsDTO = {

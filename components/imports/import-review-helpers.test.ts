@@ -5,6 +5,7 @@ import {
 } from "@/components/transactions/categories";
 import type { ImportDraftRowDTO, WalletDTO } from "@/types/api";
 import {
+  adjustImportBatchCountsForRow,
   buildTypeChangePatch,
   collectConfirmableRowIds,
   computeImportFilterCounts,
@@ -178,6 +179,27 @@ describe("buildTypeChangePatch", () => {
       targetWalletId: null,
       category: "bills",
     });
+  });
+});
+
+describe("adjustImportBatchCountsForRow", () => {
+  it("updates status totals without changing total rows", () => {
+    const counts = {
+      total: 4,
+      ready: 2,
+      needsReview: 1,
+      duplicates: 0,
+      invalid: 1,
+      skipped: 0,
+      saved: 0,
+    };
+
+    expect(adjustImportBatchCountsForRow(counts, "READY", "NEEDS_REVIEW")).toEqual({
+      ...counts,
+      ready: 1,
+      needsReview: 2,
+    });
+    expect(adjustImportBatchCountsForRow(counts, "READY", "READY")).toBe(counts);
   });
 });
 

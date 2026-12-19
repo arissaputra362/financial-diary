@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDownLeft,
@@ -27,6 +27,10 @@ import type {
   ImportDraftRowStatus,
   ImportDraftRowType,
   WalletDTO,
+} from "@/types/api";
+import {
+  IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE,
+  IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE,
 } from "@/types/api";
 import {
   buildTypeChangePatch,
@@ -64,7 +68,7 @@ export interface ImportReviewViewProps {
   onClose: () => void;
   onOpenBatchWalletPicker: () => void;
   onOpenTransferWalletPicker: (rowId: string) => void;
-  onPatchRow: (rowId: string, patch: ImportDraftRowPatch) => Promise<boolean>;
+  onPatchRow: (rowId: string, patch: ImportDraftRowPatch) => Promise<ImportDraftRowDTO | null>;
   onBulkSelectReady: (rowIds: string[]) => Promise<void>;
   onLoadMore: () => Promise<void>;
   onLoadAllPages: () => Promise<void>;
@@ -115,6 +119,19 @@ function statusBadgeMeta(status: ImportDraftRowStatus, included: boolean) {
   return null;
 }
 
+function statusFilterForRow(row: ImportDraftRowDTO): ImportReviewFilter {
+  if (row.reviewStatus === "NEEDS_REVIEW" || row.reviewStatus === "INVALID" || row.reviewStatus === "SAVE_FAILED") {
+    return "NEEDS_REVIEW";
+  }
+  if (row.reviewStatus === "DUPLICATE_CANDIDATE") return "DUPLICATE_CANDIDATE";
+  if (row.reviewStatus === "SKIPPED" || !row.included) return "SKIPPED";
+  return "READY";
+}
+
+function filterLabel(filter: ImportReviewFilter): string {
+  return FILTER_TABS.find(([id]) => id === filter)?.[1] ?? "Semua";
+}
+
 function sourceStatusLabel(sourceStatus: string | null): string {
   if (!sourceStatus) return "Tidak diketahui";
   if (sourceStatus === "SETTLED") return "SETTLED";
@@ -158,6 +175,14 @@ export function ImportReviewView({
   });
   const [rawOpenMap, setRawOpenMap] = useState<Record<string, boolean>>({});
   const [merchantDrafts, setMerchantDrafts] = useState<Record<string, string>>({});
+  const [movedRow, setMovedRow] = useState<{ id: string; status: ImportReviewFilter } | null>(null);
+  const [recentlySavedRowId, setRecentlySavedRowId] = useState<string | null>(null);
+  const activeFilterRef = useRef(filter);
+
+  const changeFilter = (nextFilter: ImportReviewFilter) => {
+    activeFilterRef.current = nextFilter;
+    setFilter(nextFilter);
+  };
 
   const walletsById = useMemo(
     () => new Map(wallets.map((wallet) => [wallet.id, wallet])),
@@ -234,7 +259,7 @@ export function ImportReviewView({
       });
       return;
     }
-    const ok = await onPatchRow(row.id, { merchant: trimmed || null });
+    const ok = await patchRow(row.id, { merchant: trimmed || null });
     if (ok) {
       setMerchantDrafts((prev) => {
         const next = { ...prev };
@@ -242,6 +267,21 @@ export function ImportReviewView({
         return next;
       });
     }
+  };
+
+  const patchRow = async (rowId: string, patch: ImportDraftRowPatch): Promise<boolean> => {
+    setRecentlySavedRowId(null);
+    const updated = await onPatchRow(rowId, patch);
+    if (!updated) return false;
+    setRecentlySavedRowId(rowId);
+    const nextFilter = statusFilterForRow(updated);
+    const currentFilter = activeFilterRef.current;
+    if (currentFilter !== "ALL" && nextFilter !== currentFilter) {
+      setMovedRow({ id: rowId, status: nextFilter });
+    } else {
+      setMovedRow(null);
+    }
+    return true;
   };
 
   return (
@@ -325,6 +365,23 @@ export function ImportReviewView({
             className="rounded-2xl border border-danger-border bg-danger-bg px-4 py-3 text-xs font-medium text-danger"
           >
             {reviewError}
+          </div>
+        ) : null}
+
+        {movedRow ? (
+          <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-card-border bg-surface-subtle px-4 py-3 text-xs text-ink-2">
+            <span>Baris ini berpindah dari “{filterLabel(filter)}” ke “{filterLabel(movedRow.status)}”.</span>
+            <button
+              type="button"
+              className="min-h-11 rounded-xl px-2 font-semibold underline underline-offset-2"
+              onClick={() => {
+                changeFilter(movedRow.status);
+                setExpandedRowId(movedRow.id);
+                setMovedRow(null);
+              }}
+            >
+              Tampilkan di {filterLabel(movedRow.status)}
+            </button>
           </div>
         ) : null}
 
@@ -441,7 +498,10 @@ export function ImportReviewView({
                   key={id}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => setFilter(id)}
+                  onClick={() => {
+                    changeFilter(id);
+                    setMovedRow(null);
+                  }}
                   className={cn(
                     "min-h-11 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition-colors",
                     active
@@ -466,7 +526,7 @@ export function ImportReviewView({
               type="button"
               size="md"
               onClick={() => {
-                setFilter("ALL");
+                changeFilter("ALL");
                 setQuery("");
               }}
               className="mt-3"
@@ -510,7 +570,11 @@ export function ImportReviewView({
 
                     const subtitleText =
                       row.type === "TRANSFER"
-                        ? `Transfer ke ${targetWalletName ?? "Pilih dompet"}`
+                        ? row.issues.includes(IMPORT_UNKNOWN_TRANSFER_DIRECTION_REVIEW_ISSUE)
+                          ? "Arah transfer belum jelas · perlu dicek"
+                          : `Transfer keluar · ${targetWalletName ? `ke ${targetWalletName}` : "pilih dompet tujuan"}`
+                        : row.issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE)
+                          ? "Kemungkinan transfer masuk · perlu dicek"
                         : `${row.category ? (CATEGORY_LABELS[row.category] ?? row.category) : "Tanpa kategori"}${row.confidence !== null && row.confidence >= 0.7 ? " · Saran" : ""}`;
 
                     const merchantValue = merchantDrafts[row.id] ?? row.merchant ?? "";
@@ -531,7 +595,7 @@ export function ImportReviewView({
                             aria-label={row.included ? `Lewati ${rowTitle}` : `Ikutkan ${rowTitle}`}
                             aria-pressed={row.included}
                             onClick={() => {
-                              void onPatchRow(row.id, { included: !row.included }).then((ok) => {
+                              void patchRow(row.id, { included: !row.included }).then((ok) => {
                                 if (!ok) setExpandedRowId(row.id);
                               });
                             }}
@@ -595,7 +659,10 @@ export function ImportReviewView({
                                 </p>
                               ) : null}
                               {row.issues.length > 0 ? (
-                                <p className="text-xs leading-relaxed text-warning">
+                                <p
+                                  id={row.issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE) ? `import-issue-${row.id}` : undefined}
+                                  className="text-xs leading-relaxed text-warning"
+                                >
                                   {row.issues.join(" ")}
                                 </p>
                               ) : null}
@@ -649,11 +716,21 @@ export function ImportReviewView({
                                       <button
                                         key={typeId}
                                         type="button"
-                                        disabled={isReadOnlyBatch || isUpdating || row.reviewStatus === "SAVED"}
+                                        disabled={
+                                          isReadOnlyBatch ||
+                                          isUpdating ||
+                                          row.reviewStatus === "SAVED" ||
+                                          (typeId === "TRANSFER" && row.issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE))
+                                        }
+                                        aria-describedby={
+                                          typeId === "TRANSFER" && row.issues.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE)
+                                            ? `import-issue-${row.id}`
+                                            : undefined
+                                        }
                                         aria-pressed={active}
                                         onClick={() => {
                                           if (row.type === typeId) return;
-                                          void onPatchRow(
+                                          void patchRow(
                                             row.id,
                                             buildTypeChangePatch(typeId, row.category),
                                           );
@@ -709,7 +786,7 @@ export function ImportReviewView({
                                     value={row.category ?? ""}
                                     onChange={(event) => {
                                       if (!event.target.value) return;
-                                      void onPatchRow(row.id, { category: event.target.value });
+                                      void patchRow(row.id, { category: event.target.value });
                                     }}
                                     className="mt-1.5 h-11 w-full rounded-xl border border-input-border bg-card px-3 text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-50"
                                   >
@@ -757,6 +834,12 @@ export function ImportReviewView({
                                 />
                               </div>
                             </div>
+
+                            {isUpdating || recentlySavedRowId === row.id ? (
+                              <p role="status" aria-live="polite" className="text-xs font-medium text-ink-2">
+                                {isUpdating ? "Menyimpan perubahan…" : "Perubahan tersimpan."}
+                              </p>
+                            ) : null}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                               {row.rawSnippet ? (

@@ -1,6 +1,7 @@
 import { extractTextItems, getDocumentProxy, inspectPages, type StructuredTextItem } from "unpdf";
 import { PasswordResponses } from "unpdf/pdfjs";
 import type { TransactionType } from "@/types/api";
+import { IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE } from "@/types/api";
 import { suggestCategory } from "./fingerprint";
 import {
   normalizeJakartaDate,
@@ -233,8 +234,18 @@ function classifyPdfTransfer(
   isDebit: boolean,
 ): { type: TransactionType; transferHint: string | null; reviewIssue: string | null } {
   const upper = description.toUpperCase();
+  const isFee = /\bBIAYA\s+(?:TXN|TRANSAKSI|ADM|ADMIN|TRANSFER)\b/.test(upper);
+  const mentionsTransfer =
+    /\b(?:TRSF|TRANSFER|PEMINDAHAN\s+DANA|BI-FAST|RTGS|SKN)\b/.test(upper) && !isFee;
 
   if (!isDebit) {
+    if (mentionsTransfer) {
+      return {
+        type: "MONEY_IN",
+        transferHint: "Kemungkinan transfer masuk",
+        reviewIssue: IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE,
+      };
+    }
     return { type: "MONEY_IN", transferHint: null, reviewIssue: null };
   }
 
@@ -246,17 +257,14 @@ function classifyPdfTransfer(
     };
   }
 
-  const isFee = /\b(?:BIAYA\s+TXN|BIAYA\s+TRANSAKSI|BIAYA\s+ADM|BIAYA\s+ADMIN)\b/.test(upper);
-  const isBiFastSelfTransfer =
-    /\bBI-FAST\b/.test(upper) &&
-    /\b(?:TRANSFER\s+KE|REKENING\s+SENDIRI|PEMILIK)\b/.test(upper) &&
-    !isFee;
+  const isOutgoingTransfer =
+    mentionsTransfer || /\b(?:TARIKAN ATM|TARIK TUNAI)\b/.test(upper);
 
-  if (isBiFastSelfTransfer) {
+  if (isOutgoingTransfer) {
     return {
       type: "TRANSFER",
-      transferHint: "Transfer BI-FAST antar rekening sendiri",
-      reviewIssue: "Periksa apakah transfer BI-FAST ini menuju dompet milik sendiri.",
+      transferHint: "Kemungkinan transfer keluar",
+      reviewIssue: "Periksa apakah mutasi ini transfer ke dompet milik sendiri.",
     };
   }
 
@@ -462,7 +470,7 @@ export async function parsePdfBuffer(
         included = false;
       } else if (classified.reviewIssue) {
         reviewStatus = "NEEDS_REVIEW";
-        included = true;
+        included = false;
       } else {
         reviewStatus = "READY";
         included = true;

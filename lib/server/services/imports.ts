@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hasAtMostTwoDecimals } from "@/lib/money-input";
+import { IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE } from "@/types/api";
 import type {
   ImportBatchChecksumDTO,
   ImportBatchCountsDTO,
@@ -792,6 +793,17 @@ export class ImportService {
     const nextType = input.type !== undefined ? input.type : row.type;
     const nextMerchant =
       input.merchant !== undefined ? (input.merchant ? input.merchant : null) : row.merchant;
+    const rowMeta = readRowMeta(row.rawData);
+    const isIncomingTransferCandidate =
+      rowMeta.issues?.includes(IMPORT_INCOMING_TRANSFER_REVIEW_ISSUE) ?? false;
+
+    if (isIncomingTransferCandidate && nextType === "TRANSFER") {
+      throw unprocessable({
+        type: [
+          "Transfer masuk belum dapat dicatat sebagai transfer. Konfirmasikan sebagai uang masuk atau lewati baris ini.",
+        ],
+      });
+    }
 
     let nextCategory: string | null;
     if (nextType === "TRANSFER") {
@@ -851,6 +863,16 @@ export class ImportService {
       (nextType === "TRANSFER"
         ? nextTargetWalletId !== null && nextTargetWalletId !== batch.walletId
         : isValidCategoryForType(nextType, nextCategory));
+    const reviewableRow =
+      row.occurredAt !== null &&
+      !isFutureDateOnly(jakartaDateOnly(row.occurredAt)) &&
+      row.amountMinor !== null &&
+      row.amountMinor > 0 &&
+      row.amountMinor <= INT32_MAX &&
+      hasAtMostTwoDecimals(row.amountMinor) &&
+      row.currencyCode === "IDR" &&
+      nextType !== null &&
+      (nextType === "TRANSFER" || isValidCategoryForType(nextType, nextCategory));
     const structurallyValid = dateValid && amountValid && row.currencyCode === "IDR" && typeAndTargetValid;
 
     let nextIncluded = input.included !== undefined ? input.included : row.included;
@@ -859,6 +881,20 @@ export class ImportService {
     if (input.reviewStatus === "SKIPPED") {
       nextIncluded = false;
       nextReviewStatus = "SKIPPED";
+    } else if (
+      row.reviewStatus === "NEEDS_REVIEW" &&
+      input.included !== true &&
+      reviewableRow
+    ) {
+      nextReviewStatus = "NEEDS_REVIEW";
+      nextIncluded = false;
+    } else if (
+      row.reviewStatus === "INVALID" &&
+      input.included !== true &&
+      reviewableRow
+    ) {
+      nextReviewStatus = "NEEDS_REVIEW";
+      nextIncluded = false;
     } else if (!structurallyValid) {
       if (input.included === true) {
         if (nextType === "TRANSFER" && !nextTargetWalletId) {
@@ -885,6 +921,8 @@ export class ImportService {
           : "NEEDS_REVIEW";
     } else if (row.duplicateOfTransactionId && !nextIncluded && input.reviewStatus !== "READY") {
       nextReviewStatus = "DUPLICATE_CANDIDATE";
+    } else if (!nextIncluded && input.included !== true) {
+      nextReviewStatus = "SKIPPED";
     } else {
       nextReviewStatus = "READY";
     }
