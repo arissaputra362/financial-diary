@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import { formatIDR } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { ReportBreakdownDTO } from "@/types/api";
 import { categoryLabel } from "../transactions/categories";
 
@@ -59,6 +63,8 @@ export function CategoryDonutChart({
 }) {
   const slices = getSlices(breakdown);
   const sliceTotal = slices.reduce((sum, slice) => sum + slice.amountMinor, 0);
+  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   if (breakdown.totalMinor <= 0 || sliceTotal <= 0) return null;
 
   const { renderedSlices } = slices.reduce(
@@ -78,35 +84,79 @@ export function CategoryDonutChart({
     },
   );
 
+  const activeIndex =
+    hoverIndex !== null && renderedSlices[hoverIndex]
+      ? hoverIndex
+      : pinnedIndex !== null && renderedSlices[pinnedIndex]
+        ? pinnedIndex
+        : null;
+  const activeSlice = activeIndex !== null ? renderedSlices[activeIndex] : null;
+  const togglePinned = (index: number) => {
+    setPinnedIndex((current) => (current === index ? null : index));
+  };
+
   return (
     <figure className="mt-4 grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] items-center gap-3 print:grid-cols-[5rem_minmax(0,1fr)] print:gap-2">
       <div className="relative aspect-square w-28 print:w-20" aria-hidden="true">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-          <circle cx="50" cy="50" r={RADIUS} fill="none" stroke="var(--color-bar-track)" strokeWidth="18" />
-          {renderedSlices.map((slice, index) => (
-            <circle
-              key={`${slice.name}-${index}`}
-              cx="50"
-              cy="50"
-              r={RADIUS}
-              fill="none"
-              stroke={slice.color}
-              strokeWidth="18"
-              strokeDasharray={`${slice.length} ${CIRCUMFERENCE - slice.length}`}
-              strokeDashoffset={-slice.offset}
-              strokeLinecap="butt"
-              className="[paint-order:stroke]"
-            />
-          ))}
+          <circle cx="50" cy="50" r={RADIUS} fill="none" stroke="var(--color-bar-track)" strokeWidth="17" />
+          {renderedSlices.map((slice, index) => {
+            const active = activeIndex === index;
+            return (
+              <circle
+                key={`${slice.name}-${index}`}
+                cx="50"
+                cy="50"
+                r={RADIUS}
+                fill="none"
+                stroke={slice.color}
+                strokeWidth={active ? 20 : 17}
+                strokeDasharray={`${slice.length} ${CIRCUMFERENCE - slice.length}`}
+                strokeDashoffset={-slice.offset}
+                strokeLinecap="butt"
+                opacity={activeIndex !== null && !active ? 0.55 : 1}
+                onClick={() => togglePinned(index)}
+                onMouseEnter={() => setHoverIndex(index)}
+                onMouseLeave={() => setHoverIndex(null)}
+                className={cn("donut-slice cursor-pointer [paint-order:stroke]")}
+              />
+            );
+          })}
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-ink-2 print:text-[6pt]">
-          Komposisi
+        <span className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center text-[10px] font-semibold leading-tight text-ink-2 print:text-[6pt]">
+          {activeSlice ? (
+            <>
+              <span className="text-sm font-bold tabular-nums text-ink print:text-[7pt]">
+                {shareLabel(activeSlice.amountMinor, sliceTotal)}
+              </span>
+              <span className="mt-0.5 line-clamp-2 max-w-full text-[9px] font-medium text-ink-2 print:text-[5pt]">
+                {activeSlice.name}
+              </span>
+            </>
+          ) : (
+            "Komposisi"
+          )}
         </span>
       </div>
-      <ul className="min-w-0 space-y-2 print:space-y-0.5" aria-label={`${title} berdasarkan kategori`}>
-        {slices.map((slice, index) => (
+      <ul className="min-w-0 space-y-1 print:space-y-0.5" aria-label={`${title} berdasarkan kategori`}>
+        {slices.map((slice, index) => {
+          const active = activeIndex === index;
+          return (
           <li key={`${slice.name}-${index}`} className="space-y-1">
-            <div className="flex min-w-0 items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => togglePinned(index)}
+              onMouseEnter={() => setHoverIndex(index)}
+              onMouseLeave={() => setHoverIndex(null)}
+              onFocus={() => setHoverIndex(index)}
+              onBlur={() => setHoverIndex(null)}
+              aria-pressed={pinnedIndex === index}
+              aria-label={`${slice.name}: ${formatIDR(slice.amountMinor)} (${shareLabel(slice.amountMinor, sliceTotal)}). Tampilkan rincian kategori.`}
+              className={cn(
+                "flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl px-1 text-left transition-colors print:min-h-0",
+                active ? "bg-surface-subtle" : "hover:bg-surface-subtle/70",
+              )}
+            >
               <span className="flex min-w-0 items-center gap-1.5">
                 <span
                   aria-hidden="true"
@@ -123,7 +173,7 @@ export function CategoryDonutChart({
               <span className="shrink-0 text-xs font-semibold tabular-nums text-ink print:text-[7pt]">
                 {formatIDR(slice.amountMinor)}
               </span>
-            </div>
+            </button>
             <div className="h-1.5 overflow-hidden rounded-full bg-bar-track print:h-1" aria-hidden="true">
               <div
                 className="h-full rounded-full"
@@ -131,7 +181,7 @@ export function CategoryDonutChart({
               />
             </div>
           </li>
-        ))}
+        );})}
       </ul>
       <figcaption className="sr-only">Komposisi {title.toLowerCase()} berdasarkan kategori pada periode ini.</figcaption>
     </figure>

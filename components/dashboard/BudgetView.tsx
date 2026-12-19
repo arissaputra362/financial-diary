@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import { MoneyInput } from "@/components/ui/MoneyInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -70,6 +71,8 @@ function BudgetCycleFields({
         label="Siklus budget"
         value={value.mode}
         options={CYCLE_OPTIONS}
+        size="sm"
+        wrapLabels
         onChange={(mode) => onChange({ ...value, mode })}
       />
       {value.mode === "FIXED_DAY" ? (
@@ -557,7 +560,7 @@ function BudgetContent({
               <div className="mt-4">
                 <p className="text-xs font-medium text-white/85">Total budget periode ini</p>
                 <p className={veryLongAmounts ? "mt-1 whitespace-nowrap text-xl font-bold tabular-nums text-white" : longAmounts ? "mt-1 whitespace-nowrap text-2xl font-bold tabular-nums text-white" : "mt-1 whitespace-nowrap text-3xl font-bold tabular-nums text-white"}>
-                  {formatIDR(budget.budgetMinor ?? 0)}
+                  <AnimatedAmount amountMinor={budget.budgetMinor ?? 0} />
                 </p>
               </div>
 
@@ -567,7 +570,7 @@ function BudgetContent({
                   role="img"
                   aria-label={`${spentPercent} persen budget terpakai`}
                 >
-                  <div className="h-full rounded-full bg-white" style={{ width: `${spentPercent}%` }} />
+                  <div className="h-full rounded-full bg-white transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ width: `${spentPercent}%` }} />
                 </div>
                 <span className="shrink-0 text-sm font-bold tabular-nums text-white">
                   {spentPercent}%
@@ -578,13 +581,13 @@ function BudgetContent({
                 <div className="min-w-0 rounded-xl bg-black/15 p-3">
                   <p className="text-xs font-medium text-white/85">Terpakai</p>
                   <p className="financial-value mt-0.5 truncate text-base font-semibold tabular-nums text-white">
-                    {formatIDR(budget.spentMinor)}
+                    <AnimatedAmount amountMinor={budget.spentMinor} />
                   </p>
                 </div>
                 <div className="min-w-0 rounded-xl bg-black/15 p-3">
                   <p className="text-xs font-medium text-white/85">Sisa</p>
                   <p className="financial-value mt-0.5 truncate text-base font-semibold tabular-nums text-white">
-                    {formatIDR(budget.remainingMinor ?? 0)}
+                    <AnimatedAmount amountMinor={budget.remainingMinor ?? 0} />
                   </p>
                 </div>
               </div>

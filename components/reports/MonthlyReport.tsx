@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronDown, FileDown, Search, SlidersHorizontal, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { MotionSheet } from "@/components/ui/MotionSheet";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
 import { apiRequest } from "@/lib/api-client";
 import { downloadPdfBlob, openPdfBlob } from "@/lib/pdf-download";
 import { currentMonthKey, formatDateLabel, monthKeyLabel, todayJakarta, toJakartaDateOnly } from "@/lib/dates";
@@ -108,9 +109,6 @@ export function MonthlyReport({
   const [reloadToken, setReloadToken] = useState(0);
   const [walletSearch, setWalletSearch] = useState("");
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const { closing: filterSheetClosing, requestClose: requestFilterClose } = useAnimatedClose(
-    () => setFilterSheetOpen(false),
-  );
   const [draftScope, setDraftScope] = useState<ReportScope>(scope);
   const [draftWalletIds, setDraftWalletIds] = useState<string[]>(walletIds);
   const [draftPeriod, setDraftPeriod] = useState<ActivityPeriod>(period);
@@ -154,6 +152,13 @@ export function MonthlyReport({
     ? `${walletIds.length} dompet`
     : `Semua dompet (${available.length})`;
   const filterSummary = `${periodLabel} · ${scopeSummary} · ${walletSummary}`;
+  const filterDirty =
+    draftScope !== scope ||
+    draftWalletIds.join(",") !== walletIds.join(",") ||
+    draftPeriod !== period ||
+    draftMonth !== month ||
+    draftFrom !== from ||
+    draftTo !== to;
 
   const toggleDraftWallet = (id: string) => {
     setDraftWalletIds((current) =>
@@ -536,26 +541,16 @@ export function MonthlyReport({
         ) : null}
       </div>
 
-      {filterSheetOpen ? (
-        <div
-          className={cn(
-            "modal-overlay fixed inset-0 z-50 flex items-end justify-center bg-scrim/35 sm:items-center sm:p-4 print:hidden",
-            filterSheetClosing && "modal-closing-overlay",
-          )}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) requestFilterClose();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="report-filter-title"
-            className={cn(
-              "max-h-[88vh] w-full overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl",
-              filterSheetClosing && "modal-closing-panel",
-            )}
-          >
+      <MotionSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        dirty={filterDirty}
+        ariaLabelledBy="report-filter-title"
+        zIndexClassName="z-50"
+        panelClassName="p-5"
+      >
+        {({ requestClose }) => (
+          <>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="report-filter-title" className="text-lg font-semibold text-ink">Filter ringkasan</h2>
@@ -563,7 +558,7 @@ export function MonthlyReport({
               </div>
               <button
                 type="button"
-                onClick={requestFilterClose}
+                onClick={requestClose}
                 aria-label="Tutup filter ringkasan"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
               >
@@ -573,32 +568,22 @@ export function MonthlyReport({
 
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink-2">Periode</p>
-              <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Periode laporan">
-                {PERIOD_OPTIONS.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={draftPeriod === value}
-                    onClick={() => {
-                      setDraftPeriod(value);
-                      if (value === "range" && !draftFrom && !draftTo) {
-                        const today = todayJakarta();
-                        setDraftFrom(shiftDateKey(today, -29));
-                        setDraftTo(today);
-                      }
-                      setFilterError(null);
-                    }}
-                    className={cn(
-                      "min-h-11 rounded-full px-3.5 text-xs font-semibold transition-colors",
-                      draftPeriod === value
-                        ? "bg-brand-green text-white"
-                        : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label="Periode laporan"
+                value={draftPeriod}
+                options={PERIOD_OPTIONS.map(([value, label]) => ({ value, label }))}
+                onChange={(value) => {
+                  setDraftPeriod(value);
+                  if (value === "range" && !draftFrom && !draftTo) {
+                    const today = todayJakarta();
+                    setDraftFrom(shiftDateKey(today, -29));
+                    setDraftTo(today);
+                  }
+                  setFilterError(null);
+                }}
+                size="sm"
+                className="mt-2 w-full"
+              />
 
               {draftPeriod === "month" ? (
                 <label className="mt-3 block text-xs font-semibold text-ink-2">
@@ -645,31 +630,22 @@ export function MonthlyReport({
 
             <div className="mt-5">
               <p className="text-sm font-semibold text-ink-2">Cakupan</p>
-              <div className="mt-2 flex items-center gap-1 rounded-xl bg-surface-subtle p-1" role="group" aria-label="Cakupan laporan">
-                {([
-                  ["all", "Semua"],
-                  ["personal", "Pribadi"],
-                  ["shared", "Bersama"],
-                ] as const).map(([value, label]) => {
-                  const disabled = value === "personal" && personalUnavailable;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={draftScope === value}
-                      disabled={disabled}
-                      onClick={() => chooseDraftScope(value)}
-                      className={cn(
-                        "min-h-11 flex-1 rounded-full px-3 text-sm font-semibold transition-colors",
-                        draftScope === value ? "bg-card text-ink shadow-sm" : "text-ink-2 hover:bg-card",
-                        disabled && "cursor-not-allowed text-ink-3 hover:bg-transparent",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
+              <SegmentedControl
+                label="Cakupan laporan"
+                value={draftScope}
+                options={[
+                  { value: "all", label: "Semua" },
+                  {
+                    value: "personal",
+                    label: "Pribadi",
+                    disabled: personalUnavailable,
+                    disabledReason: "Kamu belum punya dompet pribadi.",
+                  },
+                  { value: "shared", label: "Bersama" },
+                ]}
+                onChange={chooseDraftScope}
+                className="mt-2 w-full"
+              />
               {personalUnavailable ? (
                 <p className="mt-1 text-xs text-ink-3">Kamu belum punya dompet pribadi.</p>
               ) : null}
@@ -788,7 +764,7 @@ export function MonthlyReport({
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={requestFilterClose}
+                onClick={requestClose}
                 className="min-h-11 rounded-full border border-card-border px-4 text-sm font-semibold text-ink-2 hover:bg-surface-subtle"
               >
                 Batal
@@ -801,9 +777,9 @@ export function MonthlyReport({
                 Terapkan
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        )}
+      </MotionSheet>
 
       {showLoading ? (
         <ReportSkeleton />

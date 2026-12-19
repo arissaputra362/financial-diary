@@ -1,10 +1,9 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Check, SlidersHorizontal, X } from "lucide-react";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { Button } from "@/components/ui/Button";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { GoldAssetIcon } from "@/components/gold/GoldAssetIcon";
 import { JEWELRY_TYPE_OPTIONS } from "@/components/gold/goldAssetIcons";
 import { GoldAssetType, JewelryType } from "@/lib/generated/prisma/enums";
@@ -28,17 +27,11 @@ export function GoldFilterSheet({
   onApply,
   assets,
 }: GoldFilterSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-  const { closing, requestClose } = useAnimatedClose(onClose);
-
-  useDialogFocusTrap(open, panelRef, requestClose);
 
   // Draft state: only changes actual filter when Terapkan is pressed
   const [draftType, setDraftType] = useState<GoldFilter>(typeFilter);
-
-  if (!open) return null;
 
   // Asset counts calculated from all assets (GLD-07)
   const totalCount = assets.length;
@@ -59,32 +52,22 @@ export function GoldFilterSheet({
 
   const handleApply = () => {
     onApply(draftType);
-    requestClose();
+    onClose();
   };
 
   return (
-    <div
-      className={cn(
-        "modal-overlay fixed inset-0 z-[90] flex items-end justify-center bg-scrim/45 p-0 sm:items-center sm:p-4",
-        closing && "modal-closing-overlay",
-      )}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={onClose}
+      dirty={draftType !== typeFilter}
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={descriptionId}
+      zIndexClassName="z-[90]"
+      panelId="gold-filter-sheet"
+      panelClassName="max-h-[90vh] max-w-lg p-5 sm:p-6"
     >
-      <div
-        id="gold-filter-sheet"
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        tabIndex={-1}
-        className={cn(
-          "max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6",
-          closing && "modal-closing-panel",
-        )}
-      >
+      {({ requestClose }) => (
+        <>
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -249,7 +232,8 @@ export function GoldFilterSheet({
             Terapkan
           </Button>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

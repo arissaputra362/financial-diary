@@ -1,4 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { m } from "motion/react";
 import { formatIDR, formatSignedIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { TransactionDTO } from "@/types/api";
@@ -15,6 +18,8 @@ export interface TransactionRowProps {
   busy?: boolean;
   className?: string;
   transferAmount?: "signed" | "raw";
+  /** Subtle mount/exit animation for rows changed in a list (never `layout`). */
+  animated?: boolean;
 }
 
 export function TransactionRow({
@@ -28,6 +33,7 @@ export function TransactionRow({
   busy = false,
   className,
   transferAmount = "signed",
+  animated = false,
 }: TransactionRowProps) {
   const transfer = isTransferLeg(row);
   const isIncome = row.type === "MONEY_IN";
@@ -62,24 +68,38 @@ export function TransactionRow({
     </>
   );
 
-  return (
-    <li className={className}>
-      <div className="flex items-center gap-2 py-2">
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            disabled={busy}
-            aria-label={openLabel}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 text-left hover:bg-mint"
-          >
-            {content}
-          </button>
-        ) : (
-          <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
-        )}
-        {action}
-      </div>
-    </li>
+  const inner = (
+    <div className="flex items-center gap-2 py-2">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          disabled={busy}
+          aria-label={openLabel}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 text-left hover:bg-mint"
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="flex min-w-0 flex-1 items-center gap-3">{content}</div>
+      )}
+      {action}
+    </div>
   );
+
+  if (animated) {
+    return (
+      <m.li
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.985 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className={className}
+      >
+        {inner}
+      </m.li>
+    );
+  }
+
+  return <li className={className}>{inner}</li>;
 }

@@ -9,7 +9,8 @@ import { MonthlyReport, type ReportScope } from "@/components/reports/MonthlyRep
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
 import { Card } from "@/components/ui/Card";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
+import { MotionSheet } from "@/components/ui/MotionSheet";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { apiRequest } from "@/lib/api-client";
 import { TRANSACTION_ADD_EVENT, setTransactionAddListenerAttached } from "@/lib/transaction-add-intent";
 import {
@@ -146,9 +147,6 @@ export function ActivityView({
   const [today] = useState(() => todayJakarta());
   /* Filter sheet: drafts are edited in the sheet and committed by "Terapkan". */
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const { closing: filterSheetClosing, requestClose: requestFilterClose } = useAnimatedClose(
-    () => setFilterSheetOpen(false),
-  );
   const [draftPeriod, setDraftPeriod] = useState<ActivityPeriod>(initialPeriod);
   const [draftMonth, setDraftMonth] = useState<string>(() => resolveMonthKey(initialMonth));
   const [draftListFilter, setDraftListFilter] = useState<ListFilter>(() => filterFromUrl(initialFilter));
@@ -938,6 +936,15 @@ export function ActivityView({
     .filter((part): part is string => part !== null)
     .join(" · ");
   const showFilters = view === "active" && !loading && !error;
+  const filterDirty =
+    draftPeriod !== period ||
+    draftMonth !== activeMonth ||
+    draftListFilter !== listFilter ||
+    draftScope !== transactionScope ||
+    draftCategories.join(",") !== categories.join(",") ||
+    draftWalletIds.join(",") !== walletIds.join(",") ||
+    draftFrom !== dateFrom ||
+    draftTo !== dateTo;
 
   return (
     <div className="space-y-4 md:space-y-5">
@@ -984,34 +991,16 @@ export function ActivityView({
       />
 
       {view !== "ringkasan" ? (
-        <div
-          className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2 print:hidden"
-          role="tablist"
-          aria-label="Tampilan aktivitas"
-        >
-          {([
-            ["active", "Transaksi"],
-            ["trash", "Trash"],
-          ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            id={`activity-tab-${value}`}
-            type="button"
-            role="tab"
-            aria-selected={view === value}
-            aria-controls={`activity-panel-${value}`}
-            onClick={() => changeView(value)}
-            className={cn(
-              "min-h-11 rounded-xl px-3 text-center text-sm font-semibold transition-colors sm:px-5",
-              view === value
-                ? "bg-mint text-green"
-                : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
-            )}
-          >
-            {label}
-          </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label="Tampilan aktivitas"
+          value={view === "trash" ? "trash" : "active"}
+          options={[
+            { value: "active", label: "Transaksi", id: "activity-tab-active", ariaControls: "activity-panel-active" },
+            { value: "trash", label: "Trash", id: "activity-tab-trash", ariaControls: "activity-panel-trash" },
+          ]}
+          onChange={changeView}
+          className="w-fit print:hidden"
+        />
       ) : null}
 
       <div
@@ -1068,26 +1057,16 @@ export function ActivityView({
         />
       ) : null}
 
-      {filterSheetOpen ? (
-        <div
-          className={cn(
-            "modal-overlay fixed inset-0 z-50 flex items-end justify-center bg-scrim/35 sm:items-center sm:p-4",
-            filterSheetClosing && "modal-closing-overlay",
-          )}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) requestFilterClose();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="filter-sheet-title"
-            className={cn(
-              "max-h-[88vh] w-full overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl",
-              filterSheetClosing && "modal-closing-panel",
-            )}
-          >
+            <MotionSheet
+        open={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        dirty={filterDirty}
+        ariaLabelledBy="filter-sheet-title"
+        zIndexClassName="z-50"
+        panelClassName="p-5"
+      >
+        {({ requestClose }) => (
+          <>
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="filter-sheet-title" className="text-lg font-semibold text-ink">Filter transaksi</h2>
@@ -1095,7 +1074,7 @@ export function ActivityView({
               </div>
               <button
                 type="button"
-                onClick={requestFilterClose}
+                onClick={requestClose}
                 aria-label="Tutup filter"
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
               >
@@ -1106,31 +1085,21 @@ export function ActivityView({
             <div className="mt-5 space-y-5">
               <div>
                 <p className="text-sm font-semibold text-ink-2">Periode</p>
-                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Periode transaksi">
-                  {PERIOD_OPTIONS.map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={draftPeriod === value}
-                      onClick={() => {
-                        if (value === "range" && !draftFrom && !draftTo) {
-                          setDraftFrom(dateFrom || periodRange.from);
-                          setDraftTo(dateTo || periodRange.to);
-                        }
-                        setDraftPeriod(value);
-                        setDateFilterError(null);
-                      }}
-                      className={cn(
-                        "min-h-10 rounded-full px-3.5 text-xs font-semibold transition-colors",
-                        draftPeriod === value
-                          ? "bg-brand-green text-white"
-                          : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="Periode transaksi"
+                  value={draftPeriod}
+                  options={PERIOD_OPTIONS.map(([value, label]) => ({ value, label }))}
+                  onChange={(value) => {
+                    if (value === "range" && !draftFrom && !draftTo) {
+                      setDraftFrom(dateFrom || periodRange.from);
+                      setDraftTo(dateTo || periodRange.to);
+                    }
+                    setDraftPeriod(value);
+                    setDateFilterError(null);
+                  }}
+                  size="sm"
+                  className="mt-2 w-full"
+                />
 
                 {draftPeriod === "month" ? (
                   <label className="mt-3 block text-xs font-semibold text-ink-2">
@@ -1177,28 +1146,18 @@ export function ActivityView({
 
               <div>
                 <p className="text-sm font-semibold text-ink-2">Jenis transaksi</p>
-                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Jenis transaksi">
-                  {FILTER_OPTIONS.map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={draftListFilter === value}
-                      onClick={() => {
-                        setDraftListFilter(value);
-                        const allowed = categoriesForFilter(value);
-                        setDraftCategories((current) => current.filter((item) => allowed.includes(item)));
-                      }}
-                      className={cn(
-                        "min-h-10 rounded-full px-3.5 text-xs font-semibold transition-colors",
-                        draftListFilter === value
-                          ? "bg-brand-green text-white"
-                          : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="Jenis transaksi"
+                  value={draftListFilter}
+                  options={FILTER_OPTIONS.map(([value, label]) => ({ value, label }))}
+                  onChange={(value) => {
+                    setDraftListFilter(value);
+                    const allowed = categoriesForFilter(value);
+                    setDraftCategories((current) => current.filter((item) => allowed.includes(item)));
+                  }}
+                  size="sm"
+                  className="mt-2 w-full"
+                />
               </div>
 
               {draftListFilter === "transfer" ? (
@@ -1257,31 +1216,26 @@ export function ActivityView({
 
               <div>
                 <p className="text-sm font-semibold text-ink-2">Cakupan</p>
-                <div className="mt-2 flex items-center gap-1 rounded-xl bg-surface-subtle p-1" role="group" aria-label="Cakupan transaksi">
-                  {([["all", "Semua"], ["personal", "Pribadi"], ["shared", "Bersama"]] as const).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-pressed={draftScope === value}
-                      onClick={() => {
-                        setDraftScope(value);
-                        if (value !== "all") {
-                          setDraftWalletIds((current) =>
-                            current.filter((id) => wallets.some((wallet) =>
-                              wallet.id === id && wallet.scope === (value === "personal" ? "PERSONAL" : "SHARING"),
-                            )),
-                          );
-                        }
-                      }}
-                      className={cn(
-                        "min-h-11 flex-1 rounded-full px-3 text-sm font-semibold transition-colors",
-                        draftScope === value ? "bg-card text-ink shadow-sm" : "text-ink-2 hover:bg-card",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="Cakupan transaksi"
+                  value={draftScope}
+                  options={[
+                    { value: "all", label: "Semua" },
+                    { value: "personal", label: "Pribadi" },
+                    { value: "shared", label: "Bersama" },
+                  ]}
+                  onChange={(value) => {
+                    setDraftScope(value);
+                    if (value !== "all") {
+                      setDraftWalletIds((current) =>
+                        current.filter((id) => wallets.some((wallet) =>
+                          wallet.id === id && wallet.scope === (value === "personal" ? "PERSONAL" : "SHARING"),
+                        )),
+                      );
+                    }
+                  }}
+                  className="mt-2 w-full"
+                />
               </div>
 
               <div>
@@ -1404,9 +1358,9 @@ export function ActivityView({
                 Terapkan
               </button>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        )}
+      </MotionSheet>
 
       {notice ? (
         <p role="status" aria-live="polite" className="rounded-2xl bg-mint px-4 py-3 text-sm font-medium text-green print:hidden">

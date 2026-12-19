@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { WalletFormSheet } from "@/components/wallets/WalletFormSheet";
 import { WalletPickerSheet } from "@/components/wallets/WalletPickerSheet";
 import {
@@ -11,10 +12,7 @@ import {
   RECENT_WALLET_IDS_KEY,
   readRecentWalletIdsFromStorage,
 } from "@/components/wallets/wallet-picker-filter";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import type {
   ImportBatchDTO,
   ImportBatchPageDTO,
@@ -75,7 +73,6 @@ export function StatementImportSheet({
   onTransactionsMutated,
 }: StatementImportSheetProps) {
   const router = useRouter();
-  const panelRef = useRef<HTMLDivElement>(null);
   const uploadAbortRef = useRef<AbortController | null>(null);
 
   const [step, setStep] = useState<ImportStep>("upload");
@@ -165,9 +162,6 @@ export function StatementImportSheet({
     resetSheetState();
     onClose();
   }, [onClose, resetSheetState]);
-
-  const { closing, requestClose } = useAnimatedClose(handleClose);
-  useDialogFocusTrap(open, panelRef, requestClose);
 
   useEffect(() => {
     return () => {
@@ -626,32 +620,21 @@ export function StatementImportSheet({
   const pickerTitle =
     pickerTarget?.kind === "transfer" ? "Pilih dompet pasangan" : "Pilih dompet";
 
-  if (!open) return null;
-
   const isReviewStep = step === "review" && batch !== null;
 
   return (
     <>
-      <div
-        className={cn(
-          "modal-overlay fixed inset-0 z-[60] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-          closing && "modal-closing-overlay",
-        )}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) requestClose();
-        }}
+      <MotionSheet
+        open={open}
+        onClose={handleClose}
+        dirty={step === "review" || pendingFile !== null}
+        busy={confirming || undoing}
+        ariaLabelledBy="statement-import-title"
+        zIndexClassName="z-[60]"
+        panelClassName="flex max-h-[calc(100dvh-1rem)] max-w-3xl flex-col overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-0"
       >
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-modal="true"
-          tabIndex={-1}
-          aria-labelledby="statement-import-title"
-          className={cn(
-            "flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-3xl border border-card-border bg-card shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:max-w-3xl sm:rounded-3xl",
-            closing && "modal-closing-panel",
-          )}
-        >
+        {({ requestClose }) => (
+          <>
           {!isReviewStep ? (
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-card-border px-4 py-3.5 sm:px-6">
               <h2 id="statement-import-title" className="text-lg font-bold tracking-tight text-ink">
@@ -748,8 +731,9 @@ export function StatementImportSheet({
               />
             </div>
           ) : null}
-        </div>
-      </div>
+          </>
+        )}
+      </MotionSheet>
 
       <WalletPickerSheet
         key={pickerKey}

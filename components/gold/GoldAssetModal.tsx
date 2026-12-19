@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ImageIcon, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { MotionSheet } from "@/components/ui/MotionSheet";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { GoldAssetType, GoldBrand, JewelryType, WalletScope } from "@/lib/generated/prisma/enums";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
 import { apiRequest } from "@/lib/api-client";
 import { formatIDR } from "@/lib/format";
 import { compressCameraImage } from "@/lib/compress-image";
@@ -65,7 +66,6 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
   const [serialNumber, setSerialNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [receiptId, setReceiptId] = useState<string | undefined>(undefined);
-  const { closing, requestClose } = useAnimatedClose(onClose);
 
   const resetForm = useCallback((asset: GoldAssetDTO | null) => {
     setActiveTab("manual");
@@ -96,7 +96,22 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialAsset?.id, resetForm]);
 
-  if (!open) return null;
+  const dirty =
+    activeTab === "scan"
+      ? reviewingScan
+      : type !== (initialAsset?.type ?? GoldAssetType.BULLION) ||
+        jewelryType !== (initialAsset?.jewelryType ?? JewelryType.OTHER) ||
+        brand !== (initialAsset?.brand ?? GoldBrand.ANTAM) ||
+        brandCustomName !== (initialAsset?.brandCustomName ?? "") ||
+        name !== (initialAsset?.name ?? "") ||
+        weightGrams !== (initialAsset ? String(initialAsset.weightGrams) : "") ||
+        purityInput !== (initialAsset ? purityInputFromPermille(initialAsset.purityPermille) : "24K") ||
+        buyPriceMinor !== (initialAsset ? normalizeMoneyValue(String(initialAsset.buyPriceMinor)) : "") ||
+        purchaseDate !== (initialAsset?.purchaseDate ?? todayDate()) ||
+        scope !== (initialAsset?.scope ?? WalletScope.PERSONAL) ||
+        serialNumber !== (initialAsset?.serialNumber ?? "") ||
+        notes !== (initialAsset?.notes ?? "") ||
+        receiptId !== (initialAsset?.receiptId ?? undefined);
 
   async function handleScanUpload(file: File, fromCamera = false) {
     setError(null);
@@ -257,18 +272,17 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
   }
 
   return (
-    <div
-      className={`modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-scrim/40 p-4 backdrop-blur-xs${closing ? " modal-closing-overlay" : ""}`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={onClose}
+      dirty={dirty}
+      busy={loading || scanning}
+      ariaLabelledBy="gold-modal-title"
+      zIndexClassName="z-50"
+      panelClassName="relative max-w-lg p-6"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="gold-modal-title"
-        className={`relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-card-border bg-card p-6 shadow-2xl${closing ? " modal-closing-panel" : ""}`}
-      >
+      {({ requestClose }) => (
+        <>
         <button
           type="button"
           onClick={requestClose}
@@ -330,13 +344,22 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
                 : "border-card-border bg-surface-subtle"
             }`}
           >
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-mint text-green">
-              {scanning ? (
-                <div className="h-8 w-8 animate-spin rounded-full border-3 border-green border-t-transparent" />
-              ) : (
+            {scanning ? (
+              <div className="flex items-center justify-center gap-3">
+                <div className="relative flex h-20 w-16 items-center justify-center overflow-hidden rounded-2xl bg-card text-green">
+                  <Camera className="h-7 w-7" aria-hidden="true" />
+                  <span
+                    aria-hidden="true"
+                    className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.85)]"
+                  />
+                </div>
+                <FinnyMascot angle="side" mood="scanning" className="h-20 w-20 shrink-0" />
+              </div>
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-mint text-green">
                 <Camera className="h-8 w-8" />
-              )}
-            </div>
+              </div>
+            )}
             <h3 className="mt-4 font-bold text-ink">
               {scanning ? "Memindai dengan Gemini Vision..." : "Unggah Foto Certicard / Nota Emas"}
             </h3>
@@ -393,7 +416,7 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
             />
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form onSubmit={handleSubmit} className={`mt-5 space-y-4${reviewingScan ? " stagger-reveal" : ""}`}>
             {reviewingScan ? (
               <p role="status" className="rounded-2xl bg-mint px-4 py-3 text-sm font-medium text-green">
                 {initialAsset
@@ -675,7 +698,8 @@ export function GoldAssetModal({ open, initialAsset = null, onClose, onSuccess }
             </div>
           </form>
         )}
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

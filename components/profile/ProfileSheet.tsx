@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 
 type ProfileSheetProps = {
   open: boolean;
@@ -15,6 +14,8 @@ type ProfileSheetProps = {
   footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   /** First control to focus after the dialog opens (typically the primary field). */
   initialFocusRef?: RefObject<HTMLElement | null>;
+  dirty?: boolean;
+  busy?: boolean;
 };
 
 /**
@@ -29,13 +30,11 @@ export function ProfileSheet({
   children,
   footer,
   initialFocusRef,
+  dirty = false,
+  busy = false,
 }: ProfileSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
-  const { closing, requestClose } = useAnimatedClose(onClose);
-
-  useDialogFocusTrap(open, panelRef, requestClose);
 
   /*
     Runs after the focus trap's opening effect, so the primary field wins over
@@ -46,24 +45,19 @@ export function ProfileSheet({
     initialFocusRef?.current?.focus();
   }, [open, initialFocusRef]);
 
-  if (!open) return null;
-
   return (
-    <div
-      className={`modal-overlay fixed inset-0 z-[90] flex items-end justify-center bg-scrim/45 p-0 sm:items-center sm:p-4${closing ? " modal-closing-overlay" : ""}`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={open}
+      onClose={onClose}
+      dirty={dirty}
+      busy={busy}
+      ariaLabelledBy={titleId}
+      ariaDescribedBy={descriptionId}
+      zIndexClassName="z-[90]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        tabIndex={-1}
-        className={`max-h-[90vh] w-full overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6${closing ? " modal-closing-panel" : ""}`}
-      >
+      {({ requestClose }) => (
+        <>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h2 id={titleId} className="text-lg font-semibold text-ink">
@@ -90,7 +84,8 @@ export function ProfileSheet({
             {typeof footer === "function" ? footer(requestClose) : footer}
           </div>
         ) : null}
-      </div>
-    </div>
+        </>
+      )}
+    </MotionSheet>
   );
 }

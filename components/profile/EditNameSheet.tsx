@@ -83,6 +83,8 @@ export function EditNameSheet({
       description="Nama yang tampil di beranda dan daftar anggota keluarga."
       onClose={onClose}
       initialFocusRef={inputRef}
+      dirty={name !== initialName}
+      busy={saving}
       footer={(close) => (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={close} disabled={saving}>

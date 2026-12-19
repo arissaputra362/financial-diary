@@ -122,6 +122,8 @@ export function ChangePasswordSheet({
       description="Gunakan kata sandi baru yang belum pernah dipakai."
       onClose={onClose}
       initialFocusRef={currentRef}
+      dirty={Boolean(currentPassword || newPassword || confirmPassword)}
+      busy={saving}
       footer={(close) => (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={close} disabled={saving}>

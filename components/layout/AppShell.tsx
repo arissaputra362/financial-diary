@@ -10,7 +10,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <>
       <FloatingNavbar />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-6 sm:px-5 md:px-6 md:pb-12 md:pt-24">
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="page-enter mx-auto w-full max-w-3xl">
           {children}
         </div>
       </main>

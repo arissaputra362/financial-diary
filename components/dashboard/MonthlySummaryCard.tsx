@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateLabel, monthKeyLabel } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { cn } from "@/lib/utils";
 import type { ActivityWalletSummaryDTO, DashboardSpendingDTO, SpendingDayDTO } from "@/types/api";
 
@@ -57,6 +59,50 @@ export function MonthlySummaryCard({
   const [scope, setScope] = useState<SummaryScope>("all");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const pointerActiveRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const resetPointer = () => {
+      pointerActiveRef.current = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    window.addEventListener("pointerup", resetPointer);
+    window.addEventListener("pointercancel", resetPointer);
+    return () => {
+      window.removeEventListener("pointerup", resetPointer);
+      window.removeEventListener("pointercancel", resetPointer);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const scrubToClientX = (clientX: number, clientY: number) => {
+    const bar = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest<HTMLElement>("[data-day-date]");
+    const date = bar?.dataset.dayDate;
+    if (date) setSelectedDate((current) => (current === date ? current : date));
+  };
+
+  const handleChartPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    pointerActiveRef.current = true;
+  };
+
+  const handleChartPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointerActiveRef.current) return;
+    const { clientX, clientY } = event;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      scrubToClientX(clientX, clientY);
+    });
+  };
+
   const requestKey = `${month}:${scope}:${refreshToken}`;
   const [state, setState] = useState<SummaryState | null>(null);
   const loaded = state?.key === requestKey ? state : null;
@@ -113,31 +159,14 @@ export function MonthlySummaryCard({
           </h2>
           <p className="mt-0.5 text-xs text-ink-3">{monthKeyLabel(month)}</p>
         </div>
-        <div
-          role="group"
-          aria-label="Pilih cakupan ringkasan"
-          className="inline-flex w-full rounded-full bg-surface-subtle p-0.5 sm:w-auto"
-        >
-          {SCOPE_OPTIONS.map((option) => {
-            const selected = scope === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setScope(option.value)}
-                className={cn(
-                  "min-h-11 flex-1 rounded-full px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring sm:flex-none",
-                  selected
-                    ? "bg-card text-green shadow-sm"
-                    : "text-ink-2 hover:text-ink",
-                )}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          label="Pilih cakupan ringkasan"
+          value={scope}
+          options={SCOPE_OPTIONS}
+          onChange={setScope}
+          size="sm"
+          className="w-full sm:w-auto"
+        />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -147,7 +176,7 @@ export function MonthlySummaryCard({
             {loaded
               ? loaded.error
                 ? "Tidak tersedia"
-                : formatIDR(loaded.income ?? 0)
+                : <AnimatedAmount amountMinor={loaded.income ?? 0} />
               : "Memuat..."}
           </p>
         </div>
@@ -157,7 +186,7 @@ export function MonthlySummaryCard({
             {loaded
               ? loaded.error
                 ? "Tidak tersedia"
-                : formatIDR(loaded.expense ?? 0)
+                : <AnimatedAmount amountMinor={loaded.expense ?? 0} />
               : "Memuat..."}
           </p>
         </div>
@@ -187,9 +216,13 @@ export function MonthlySummaryCard({
           {hasSpending ? (
             <div className="mt-3 pt-10 sm:mt-2 sm:pt-8">
               <div
+                ref={chartRef}
                 role="img"
                 aria-label={`Grafik pengeluaran harian 7 hari terakhir untuk ${scopeNoun}. Total ${formatIDR(chartTotal)}.`}
-                className="flex items-end gap-1.5"
+                onPointerDown={handleChartPointerDown}
+                onPointerMove={handleChartPointerMove}
+                style={{ touchAction: "pan-y" }}
+                className="flex touch-pan-y items-end gap-1.5"
               >
                 {days.map((day) => {
                   const height = Math.max(6, Math.round((day.amountMinor / maxAmount) * 72));
@@ -200,14 +233,15 @@ export function MonthlySummaryCard({
                       {showTooltip ? (
                         <div
                           role="status"
-                          className="pointer-events-none absolute bottom-[calc(100%+0.25rem)] z-10 whitespace-nowrap rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg"
+                          className="pointer-events-none absolute bottom-[calc(100%+0.25rem)] z-10 whitespace-nowrap rounded-lg bg-navy px-2.5 py-1.5 text-[11px] font-semibold tabular-nums text-white shadow-lg"
                         >
-                          {formatIDR(day.amountMinor)}
+                          <AnimatedAmount amountMinor={day.amountMinor} />
                         </div>
                       ) : null}
                       <div className="flex h-[72px] w-full items-end">
                         <button
                           type="button"
+                          data-day-date={day.date}
                           aria-label={`${formatDateLabel(`${day.date}T12:00:00+07:00`)}: ${formatIDR(day.amountMinor)}`}
                           aria-pressed={selected}
                           onClick={() => setSelectedDate(selected ? null : day.date)}

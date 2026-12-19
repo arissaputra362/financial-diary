@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import { formatIDR } from "@/lib/format";
 import { todayJakarta } from "@/lib/dates";
 import type { DailyBalanceDTO } from "@/types/api";
@@ -119,6 +120,61 @@ export function BalanceMovementChart({
 
   const [activeIndex, setActiveIndex] = useState(coordinates.length - 1);
   const safeActiveIndex = Math.min(activeIndex, coordinates.length - 1);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const pointerActiveRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const activeIndexRef = useRef(safeActiveIndex);
+
+  useEffect(() => {
+    activeIndexRef.current = safeActiveIndex;
+  }, [safeActiveIndex]);
+
+  useEffect(() => {
+    const resetPointer = () => {
+      pointerActiveRef.current = false;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+    window.addEventListener("pointerup", resetPointer);
+    window.addEventListener("pointercancel", resetPointer);
+    return () => {
+      window.removeEventListener("pointerup", resetPointer);
+      window.removeEventListener("pointercancel", resetPointer);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  const scrubToClientX = (clientX: number) => {
+    const box = chartRef.current;
+    if (!box || coordinates.length <= 1) return;
+    const rect = box.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const nextIndex = Math.round(ratio * (coordinates.length - 1));
+    if (nextIndex !== activeIndexRef.current) {
+      activeIndexRef.current = nextIndex;
+      setActiveIndex(nextIndex);
+    }
+  };
+
+  const handleChartPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    pointerActiveRef.current = true;
+    scrubToClientX(event.clientX);
+  };
+
+  const handleChartPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!pointerActiveRef.current) return;
+    const x = event.clientX;
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      scrubToClientX(x);
+    });
+  };
+
   const selectedPoint = coordinates[safeActiveIndex] ?? coordinates[0];
   const selectedLabel = selectedPoint ? tooltipText(selectedPoint) : "";
   const selectedDayLabel = selectedPoint?.date
@@ -153,7 +209,7 @@ export function BalanceMovementChart({
         >
           <span className="min-w-0 text-sm font-medium text-ink-2">{selectedDayLabel}</span>
           <span className="shrink-0 text-base font-bold tabular-nums text-ink">
-            {formatIDR(selectedPoint.closingMinor)}
+            <AnimatedAmount amountMinor={selectedPoint.closingMinor} />
           </span>
         </div>
       ) : null}
@@ -181,9 +237,13 @@ export function BalanceMovementChart({
 
         <div className="relative min-w-0">
           <div
+            ref={chartRef}
             role="img"
             aria-label={`Grafik area bertangga saldo ${scopeLabel}, ${monthLabel}. Skala ${formatIDR(min)} sampai ${formatIDR(max)}.`}
-            className="relative h-40 min-w-0 overflow-hidden rounded-2xl bg-surface-subtle sm:h-56 print:h-20"
+            onPointerDown={handleChartPointerDown}
+            onPointerMove={handleChartPointerMove}
+            style={{ touchAction: "pan-y" }}
+            className="relative h-40 min-w-0 touch-pan-y overflow-hidden rounded-2xl bg-surface-subtle sm:h-56 print:h-20"
           >
             <svg
               viewBox="0 0 100 100"

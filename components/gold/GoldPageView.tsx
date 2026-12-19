@@ -17,15 +17,17 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { formatIDR } from "@/lib/format";
+import { AnimatePresence, m } from "motion/react";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
+import { UndoToast } from "@/components/transactions/UndoToast";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { formatGrams } from "@/lib/gold";
 import { apiRequest } from "@/lib/api-client";
 import { openPdfBlob } from "@/lib/pdf-download";
 import { GoldAssetModal } from "@/components/gold/GoldAssetModal";
 import { GoldAssetDetailModal } from "@/components/gold/GoldAssetDetailModal";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { getGoldBrandLabel, getJewelryTypeLabel, GoldAssetArtwork } from "@/components/gold/GoldAssetArtwork";
-import { GoldAssetIcon } from "@/components/gold/GoldAssetIcon";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
 import { GoldAssetType, JewelryType } from "@/lib/generated/prisma/enums";
 import { GoldFilterSheet, type GoldFilter } from "@/components/gold/GoldFilterSheet";
@@ -110,9 +112,6 @@ export function GoldPageView({
         setSelectedAsset(null);
         setAssetToDelete(null);
         await loadData();
-        setTimeout(() => {
-          setUndoItem((current) => (current?.id === id ? null : current));
-        }, 5000);
       }
     } finally {
       setDeletingId(null);
@@ -221,16 +220,12 @@ export function GoldPageView({
 
       {/* Undo Toast */}
       {undoItem ? (
-        <div className="flex items-center justify-between rounded-2xl bg-navy px-4 py-3 text-sm text-white shadow-lg animate-in fade-in">
-          <span>&ldquo;{undoItem.name}&rdquo; telah dihapus.</span>
-          <button
-            type="button"
-            onClick={() => handleRestore(undoItem.id)}
-            className="font-bold text-[#DCFCE7] underline underline-offset-2 hover:text-white"
-          >
-            Batalkan (Undo)
-          </button>
-        </div>
+        <UndoToast
+          message={`“${undoItem.name}” telah dihapus.`}
+          onUndo={() => void handleRestore(undoItem.id)}
+          onExpire={() => setUndoItem(null)}
+          onDismiss={() => setUndoItem(null)}
+        />
       ) : null}
 
       {/* Loading State */}
@@ -276,12 +271,12 @@ export function GoldPageView({
             <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
                 <p className="text-[clamp(1.6rem,7vw,2.5rem)] font-bold leading-none tracking-tight tabular-nums">
-                  {amountsVisible ? formatIDR(data.totalEstimatedValueMinor) : "••••••"}
+                  <AnimatedAmount amountMinor={data.totalEstimatedValueMinor} visible={amountsVisible} />
                 </p>
                 <p className="mt-2 text-xs text-white/85">
                   Taksiran nilai pasar · Modal beli:{" "}
                   <span className="font-semibold tabular-nums text-white">
-                    {amountsVisible ? formatIDR(data.totalCostBasisMinor) : "••••"}
+                    <AnimatedAmount amountMinor={data.totalCostBasisMinor} visible={amountsVisible} maskedText="••••" />
                   </span>
                 </p>
               </div>
@@ -294,9 +289,14 @@ export function GoldPageView({
                     <TrendingDown className="h-3.5 w-3.5" />
                   )}
                   <span className="tabular-nums">
-                    {amountsVisible
-                      ? `${data.totalUnrealizedPnLMinor >= 0 ? "+" : ""}${formatIDR(data.totalUnrealizedPnLMinor)} (${data.totalUnrealizedPnLMinor >= 0 ? "+" : ""}${data.totalUnrealizedPnLPercent}%)`
-                      : "••••"}
+                    {amountsVisible ? (
+                      <>
+                        <AnimatedAmount amountMinor={data.totalUnrealizedPnLMinor} signed maskedText="••••" />
+                        {` (${data.totalUnrealizedPnLMinor >= 0 ? "+" : ""}${data.totalUnrealizedPnLPercent}%)`}
+                      </>
+                    ) : (
+                      "••••"
+                    )}
                   </span>
                 </div>
               ) : null}
@@ -321,14 +321,22 @@ export function GoldPageView({
               <span>
                 Antam buyback{" "}
                 <strong className="font-semibold tabular-nums text-white">
-                  {antamPrice ? (amountsVisible ? formatIDR(antamPrice.buybackPriceMinor) : "••••") : "belum tersedia"}
+                  {antamPrice ? (
+                    <AnimatedAmount amountMinor={antamPrice.buybackPriceMinor} visible={amountsVisible} maskedText="••••" />
+                  ) : (
+                    "belum tersedia"
+                  )}
                 </strong>
                 {antamPrice ? "/gr" : ""}
               </span>
               <span>
                 UBS buyback{" "}
                 <strong className="font-semibold tabular-nums text-white">
-                  {ubsPrice ? (amountsVisible ? formatIDR(ubsPrice.buybackPriceMinor) : "••••") : "belum tersedia"}
+                  {ubsPrice ? (
+                    <AnimatedAmount amountMinor={ubsPrice.buybackPriceMinor} visible={amountsVisible} maskedText="••••" />
+                  ) : (
+                    "belum tersedia"
+                  )}
                 </strong>
                 {ubsPrice ? "/gr" : ""}
               </span>
@@ -412,23 +420,21 @@ export function GoldPageView({
 
           {/* Asset List */}
           {data.assets.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-card-border bg-surface-subtle p-10 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-mint text-green">
-                <GoldAssetIcon type="BULLION" size="lg" className="h-14 w-14 rounded-full" />
-              </div>
-              <p className="mt-4 font-semibold text-ink">Belum ada catatan emas</p>
-              <p className="mt-1 text-xs text-ink-3">
-                Catat emas batangan Antam/UBS atau perhiasan keluargamu agar tercatat rapi.
-              </p>
-              <button
-                type="button"
-                onClick={() => setModalOpen(true)}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-brand-green px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover"
-              >
-                <Plus className="h-4 w-4" />
-                Catat Emas Pertama
-              </button>
-            </div>
+            <EmptyState
+              illustration="finny"
+              title="Belum ada catatan emas"
+              description="Catat emas batangan Antam/UBS atau perhiasan keluargamu agar tercatat rapi."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl bg-brand-green px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-brand-green-hover"
+                >
+                  <Plus className="h-4 w-4" />
+                  Catat Emas Pertama
+                </button>
+              }
+            />
           ) : visibleAssets.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-card-border bg-surface-subtle p-10 text-center">
               <p className="font-semibold text-ink">Tidak ada aset yang cocok</p>
@@ -455,13 +461,18 @@ export function GoldPageView({
                 Daftar Aset ({visibleAssets.length})
               </h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <AnimatePresence initial={false}>
                 {visibleAssets.map((item) => (
-                  <button
+                  <m.button
                     type="button"
                     key={item.id}
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: "easeOut" }}
                     onClick={() => setSelectedAsset(item)}
                     aria-label={`Lihat detail ${item.name}`}
-                    className="group min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-card-border bg-card text-sm shadow-xs transition hover:-translate-y-0.5 hover:border-green hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
+                    className="group min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-card-border bg-card text-left text-sm shadow-xs transition-[translate,border-color,box-shadow] hover:-translate-y-0.5 hover:border-green hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green"
                   >
                     <GoldAssetArtwork asset={item} />
                     <div className="p-3 sm:p-4">
@@ -478,11 +489,12 @@ export function GoldPageView({
                         Taksiran nilai
                       </p>
                       <p className="mt-0.5 break-words text-base font-extrabold leading-tight tabular-nums text-ink sm:text-lg">
-                        {amountsVisible ? formatIDR(item.estimatedValuationMinor) : "••••"}
+                        <AnimatedAmount amountMinor={item.estimatedValuationMinor} visible={amountsVisible} maskedText="••••" />
                       </p>
                     </div>
-                  </button>
+                  </m.button>
                 ))}
+                </AnimatePresence>
               </div>
 
             </section>

@@ -11,9 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { ScopePill } from "@/components/wallets/scope";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { formatDateLabel, formatDateTimeLabel } from "@/lib/dates";
 import { formatSignedIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -48,7 +47,6 @@ export function TransactionDetailSheet({
   onDelete,
   onRestore,
 }: TransactionDetailSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const editTriggerRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -60,14 +58,6 @@ export function TransactionDetailSheet({
     onClose();
   }, [onClose]);
 
-  /*
-    Shared dialog mechanics. The hook's stack keeps this sheet closed while the
-    receipt viewer is open, so Escape closes the viewer first and focus returns
-    to its trigger instead of dropping to `body` (BUG-3/BUG-4).
-  */
-  const { closing, requestClose } = useAnimatedClose(close);
-  useDialogFocusTrap(row !== null, panelRef, requestClose);
-
   useEffect(() => {
     if (row) closeRef.current?.focus();
   }, [row]);
@@ -77,18 +67,20 @@ export function TransactionDetailSheet({
     wasEditing.current = editing;
   }, [editing, row]);
 
-  if (!row) return null;
-
-  const transfer = isTransferLeg(row);
-  const generic = row.wallet === null && row.source === null;
-  const isIncome = row.type === "MONEY_IN";
-  const title = generic
-    ? isIncome
-      ? "Transfer dari dompet pribadi"
-      : "Transfer ke dompet pribadi"
-    : row.merchant ?? row.note ?? (transfer ? "Transfer antar dompet" : categoryLabel(row.category));
+  const transfer = row ? isTransferLeg(row) : false;
+  const generic = row ? row.wallet === null && row.source === null : false;
+  const isIncome = row?.type === "MONEY_IN";
+  const title = row
+    ? generic
+      ? isIncome
+        ? "Transfer dari dompet pribadi"
+        : "Transfer ke dompet pribadi"
+      : row.merchant ?? row.note ?? (transfer ? "Transfer antar dompet" : categoryLabel(row.category))
+    : "";
   const showTransfer = transfer || generic;
-  const signedAmount = formatSignedIDR(isIncome ? row.amountMinor : -row.amountMinor);
+  const signedAmount = row
+    ? formatSignedIDR(isIncome ? row.amountMinor : -row.amountMinor)
+    : "";
   const longAmount = signedAmount.length > 16;
   const amountColor =
     showTransfer ? "text-ink" : isIncome ? "text-green" : "text-ink";
@@ -99,26 +91,16 @@ export function TransactionDetailSheet({
       : "border-card-border bg-surface-subtle";
 
   return (
-    <div
-      className={cn(
-        "modal-overlay fixed inset-0 z-[60] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4",
-        closing && "modal-closing-overlay",
-      )}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={row !== null}
+      onClose={close}
+      busy={busy}
+      ariaLabelledBy="transaction-detail-title"
+      zIndexClassName="z-[60]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="transaction-detail-title"
-        className={cn(
-          "max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6",
-          closing && "modal-closing-panel",
-        )}
-      >
+      {({ requestClose }) => (row ? (
+        <>
         <div className="flex items-center justify-between">
           <h2 id="transaction-detail-title" className="text-lg font-semibold tracking-tight text-ink">
             {editing ? "Edit transaksi" : "Detail transaksi"}
@@ -282,8 +264,9 @@ export function TransactionDetailSheet({
           />
         ) : null}
         </>}
-      </div>
-    </div>
+        </>
+      ) : null)}
+    </MotionSheet>
   );
 }
 
@@ -297,9 +280,6 @@ function ReceiptImageViewer({ receiptId, alt, onClose }: { receiptId: string; al
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "error" | "notfound">("loading");
   const [retryToken, setRetryToken] = useState(0);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useDialogFocusTrap(true, panelRef, onClose);
 
   useEffect(() => {
     let active = true;
@@ -333,31 +313,24 @@ function ReceiptImageViewer({ receiptId, alt, onClose }: { receiptId: string; al
   }, [receiptId, retryToken]);
 
   return (
-    <div
-      className="modal-overlay fixed inset-0 z-[80] flex items-end justify-center bg-scrim/60 sm:items-center sm:p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <MotionSheet
+      open
+      onClose={onClose}
+      ariaLabel="Foto struk"
+      zIndexClassName="z-[80]"
+      panelClassName="max-w-lg p-5"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-label="Foto struk"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold tracking-tight text-ink">Foto struk</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup foto struk"
-            className="flex h-12 w-12 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold tracking-tight text-ink">Foto struk</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup foto struk"
+          className="flex h-12 w-12 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
+        </button>
+      </div>
 
         {state === "notfound" ? (
           <div className="mt-4 rounded-2xl bg-surface-subtle px-4 py-6 text-center">
@@ -394,8 +367,7 @@ function ReceiptImageViewer({ receiptId, alt, onClose }: { receiptId: string; al
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt={alt} className="mt-4 w-full rounded-2xl object-contain" />
         )}
-      </div>
-    </div>
+    </MotionSheet>
   );
 }
 

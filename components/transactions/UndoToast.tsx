@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { m, type PanInfo } from "motion/react";
 import { Trash2, Undo2, X } from "lucide-react";
 
 export interface UndoToastProps {
@@ -11,36 +12,63 @@ export interface UndoToastProps {
   seconds?: number;
 }
 
+const TOAST_SPRING = {
+  type: "spring" as const,
+  stiffness: 420,
+  damping: 32,
+  mass: 0.85,
+};
+
 /*
   Floating pill shown right after a soft delete (design 03 §4.2). The server
   already committed the delete; Undo triggers the separate restore call. The
   countdown is announced politely and the Undo control is keyboard reachable.
-  Tutup notifikasi ≥44 x 44 (SAV-17).
+  Tutup notifikasi ≥44 x 44 (SAV-17). Swipe horizontal atau ke bawah menutup
+  toast tanpa membatalkan soft delete di server.
 */
 export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }: UndoToastProps) {
   const [remaining, setRemaining] = useState(seconds);
   const undoRef = useRef<HTMLButtonElement>(null);
+  const onExpireRef = useRef(onExpire);
 
   useEffect(() => {
     undoRef.current?.focus();
   }, []);
 
   useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  useEffect(() => {
     if (remaining <= 0) {
-      onExpire();
+      onExpireRef.current();
       return;
     }
     const timer = setTimeout(() => setRemaining((value) => value - 1), 1000);
     return () => clearTimeout(timer);
-  }, [remaining, onExpire]);
+  }, [remaining]);
 
-  const width = `${Math.max(0, (remaining / seconds) * 100)}%`;
+  const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    const flungSideways = Math.abs(info.offset.x) > 82 || Math.abs(info.velocity.x) > 460;
+    const pulledDown = info.offset.y > 62 || info.velocity.y > 420;
+    if (flungSideways || pulledDown) {
+      onDismiss();
+    }
+  };
 
   return (
-    <div
+    <m.div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md items-center gap-3 overflow-hidden rounded-full bg-navy/95 px-5 py-3 text-white shadow-2xl backdrop-blur-md lg:bottom-8"
+      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={TOAST_SPRING}
+      drag
+      dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+      dragElastic={0.35}
+      dragMomentum={false}
+      onDragEnd={handleDragEnd}
+      className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md touch-none items-center gap-3 overflow-hidden rounded-full bg-navy/95 px-5 py-3 text-white shadow-2xl backdrop-blur-md lg:bottom-8"
     >
       <Trash2 className="h-4 w-4 shrink-0 text-on-dark-muted" aria-hidden="true" />
       <p className="min-w-0 flex-1 truncate text-sm">{message}</p>
@@ -63,9 +91,9 @@ export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }:
       </button>
       <span
         aria-hidden="true"
-        className="absolute bottom-0 left-0 h-0.5 bg-white/80 transition-[width] duration-1000 ease-linear"
-        style={{ width }}
+        className="toast-countdown absolute bottom-0 left-0 h-0.5 w-full bg-white/80"
+        style={{ animationDuration: `${seconds}s` }}
       />
-    </div>
+    </m.div>
   );
 }

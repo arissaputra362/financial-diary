@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Repeat } from "lucide-react";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import { categoryLabel } from "@/components/transactions/categories";
 import { todayJakarta } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
@@ -161,7 +162,7 @@ export function ArusKasCard({
       </p>
       <p className="mt-2 text-xs font-medium text-white/85 print:mt-0.5 print:text-[7pt]">Pengeluaran</p>
       <p className="financial-value mt-0.5 whitespace-nowrap text-[clamp(1.6rem,7vw,2.5rem)] font-bold tracking-tight print:text-2xl">
-        {formatIDR(cashflow.expenseMinor)}
+        <AnimatedAmount amountMinor={cashflow.expenseMinor} />
       </p>
       <p className="mt-1 text-xs text-white/85 print:text-[7pt]">
         {deltaCopy(expenseDelta, "periode sebelumnya")}
@@ -174,13 +175,13 @@ export function ArusKasCard({
         <div className="min-w-0 rounded-2xl bg-black/15 p-3 print:bg-white/10 print:p-1.5">
           <p className="text-[11px] font-medium text-white/85 print:text-[7pt]">Pemasukan</p>
           <p className="financial-value mt-1 min-w-0 break-words text-base font-bold tabular-nums sm:text-lg print:mt-0.5 print:text-xs">
-            {formatIDR(cashflow.incomeMinor)}
+            <AnimatedAmount amountMinor={cashflow.incomeMinor} />
           </p>
         </div>
         <div className="min-w-0 rounded-2xl bg-black/15 p-3 print:bg-white/10 print:p-1.5">
           <p className="text-[11px] font-medium text-white/85 print:text-[7pt]">Sisa akhir</p>
           <p className="financial-value mt-1 min-w-0 break-words text-base font-bold tabular-nums sm:text-lg print:mt-0.5 print:text-xs">
-            {formatIDR(report.closingMinor)}
+            <AnimatedAmount amountMinor={report.closingMinor} />
           </p>
         </div>
       </div>
@@ -191,7 +192,7 @@ export function ArusKasCard({
             {surplusLabel}
           </dt>
           <dd className="financial-value mt-0.5 text-sm font-bold tabular-nums print:text-[8pt]">
-            {formatSignedIDR(cashflow.surplusMinor)}
+            <AnimatedAmount amountMinor={cashflow.surplusMinor} signed />
           </dd>
         </div>
         <div className="min-w-0">
@@ -207,7 +208,11 @@ export function ArusKasCard({
             Rata-rata keluar/hari
           </dt>
           <dd className="financial-value mt-0.5 text-sm font-bold tabular-nums print:text-[8pt]">
-            {cashflow.avgDailyExpenseMinor === null ? "Belum tersedia" : formatIDR(cashflow.avgDailyExpenseMinor)}
+            {cashflow.avgDailyExpenseMinor === null ? (
+              "Belum tersedia"
+            ) : (
+              <AnimatedAmount amountMinor={cashflow.avgDailyExpenseMinor} />
+            )}
           </dd>
         </div>
       </dl>
@@ -259,9 +264,11 @@ export function BatasAmanCard({
         <div className="min-w-0">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">Laju belanja</h3>
           <p className="financial-value mt-1 text-2xl font-bold tabular-nums text-ink">
-            {safety.budget.available && safety.budget.safeDailyMinor !== null
-              ? formatIDR(safety.budget.safeDailyMinor)
-              : "Belum tersedia"}
+            {safety.budget.available && safety.budget.safeDailyMinor !== null ? (
+              <AnimatedAmount amountMinor={safety.budget.safeDailyMinor} />
+            ) : (
+              "Belum tersedia"
+            )}
             {safety.budget.available ? <span className="ml-1 text-sm font-semibold text-ink-2">/hari</span> : null}
           </p>
           {safety.budget.available &&
@@ -818,7 +825,7 @@ export function SaldoPergerakanCard({
               <div className="flex items-center justify-between gap-3 border-t-2 border-card-border bg-surface-subtle px-3 py-3 print:px-2 print:py-1.5">
                 <dt className="text-sm font-bold text-ink">Saldo akhir</dt>
                 <dd className="whitespace-nowrap text-xl font-bold tabular-nums text-ink print:text-base">
-                  {formatIDR(report.closingMinor)}
+                  <AnimatedAmount amountMinor={report.closingMinor} />
                 </dd>
               </div>
             </dl>

@@ -138,6 +138,7 @@ export function EditAvatarSheet({
       description="Unggah foto sendiri atau pilih salah satu avatar."
       onClose={onClose}
       initialFocusRef={uploadButtonRef}
+      busy={busy}
       footer={(close) => (
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={close} disabled={busy}>

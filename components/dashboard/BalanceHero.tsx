@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Eye, EyeOff, Wallet } from "lucide-react";
-import { formatIDR } from "@/lib/format";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import type { WalletCardDTO } from "@/types/api";
 
 interface BalanceHeroProps {
@@ -38,7 +38,11 @@ export function BalanceHero({
               Saldo bersama
             </p>
             <p className="financial-value mt-1.5 text-[clamp(1.75rem,7.5vw,2.6rem)] font-bold leading-none tracking-tight">
-              {visible ? formatIDR(sharedBalanceMinor) : "••••••"}
+              <AnimatedAmount
+                amountMinor={sharedBalanceMinor}
+                visible={visible}
+                maskedText="••••••"
+              />
             </p>
             <p className="mt-1.5 text-xs text-white/90">
               Termasuk dompet yang diarsipkan.
@@ -67,7 +71,11 @@ export function BalanceHero({
             <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="text-white/90">Pribadi</span>
             <span className="financial-value text-sm font-bold">
-              {visible ? formatIDR(personalBalanceMinor) : "••••"}
+              <AnimatedAmount
+                amountMinor={personalBalanceMinor}
+                visible={visible}
+                maskedText="••••"
+              />
             </span>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-white/90" aria-hidden="true" />
           </Link>

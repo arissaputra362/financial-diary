@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextArea } from "@/components/ui/TextArea";
 import { ScopePill } from "@/components/wallets/scope";
 import { WalletFormSheet } from "@/components/wallets/WalletFormSheet";
@@ -51,6 +52,8 @@ export interface ManualEntryFormProps {
   onUpdated?: (row: TransactionDTO) => void;
   onCancel: () => void;
   onSwitchToScan?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /**
@@ -58,7 +61,7 @@ export interface ManualEntryFormProps {
  * amount once; the server creates both legs. All copy is plain Indonesian and
  * errors render per field.
  */
-export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OUT", onUpdated, onCancel, onSwitchToScan }: ManualEntryFormProps) {
+export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OUT", onUpdated, onCancel, onSwitchToScan, onDirtyChange, onBusyChange }: ManualEntryFormProps) {
   const initialRowId = initialRow?.id;
   const isEditing = Boolean(initialRowId);
   const formRef = useRef<HTMLFormElement>(null);
@@ -133,6 +136,26 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
       active = false;
     };
   }, [initialRowId, lastUsedWalletId, type]);
+
+  const isDirty =
+    type !== (initialRow?.type ?? initialType) ||
+    amountDigits !== (initialRow ? String(initialRow.amountMinor) : "") ||
+    category !== (initialRow?.category ?? null) ||
+    merchant !== (initialRow?.merchant ?? "") ||
+    note !== (initialRow?.note ?? "") ||
+    dateChoice !== (initialDate === todayJakarta() ? "today" : initialDate === yesterdayJakarta() ? "yesterday" : "custom") ||
+    customDate !== initialDate ||
+    (wallet?.id ?? null) !== (initialRow?.wallet?.id ?? lastUsedWalletId) ||
+    fromWallet !== null ||
+    toWallet !== null;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    onBusyChange?.(submitting);
+  }, [submitting, onBusyChange]);
 
   const occurredAt = dateChoice === "today" ? todayJakarta() : dateChoice === "yesterday" ? yesterdayJakarta() : customDate;
   const amountMinor = amountDigits ? Number(amountDigits) : 0;
@@ -292,32 +315,25 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         <legend className="text-xs font-medium uppercase tracking-wider text-ink-2">
           Jenis transaksi <span className="text-danger" aria-hidden="true">*</span>
         </legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {(
+        <SegmentedControl
+          label="Jenis transaksi"
+          value={type}
+          options={
             initialRow
-              ? ([["MONEY_OUT", "Uang keluar (-)"], ["MONEY_IN", "Uang masuk (+)"]] as const)
-              : ([
-                  ["MONEY_OUT", "Uang keluar (-)"],
-                  ["MONEY_IN", "Uang masuk (+)"],
-                  ["TRANSFER", "Transfer"],
+              ? ([
+                  { value: "MONEY_OUT", label: "Uang keluar (-)" },
+                  { value: "MONEY_IN", label: "Uang masuk (+)" },
                 ] as const)
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={type === value}
-              onClick={() => changeType(value)}
-              className={cn(
-                "min-h-11 rounded-full px-4 text-sm font-semibold transition-colors",
-                type === value
-                  ? "bg-brand-green text-white"
-                  : "border border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+              : ([
+                  { value: "MONEY_OUT", label: "Uang keluar (-)" },
+                  { value: "MONEY_IN", label: "Uang masuk (+)" },
+                  { value: "TRANSFER", label: "Transfer" },
+                ] as const)
+          }
+          onChange={changeType}
+          size="sm"
+          className="mt-2 w-full"
+        />
       </fieldset>
 
       <Field

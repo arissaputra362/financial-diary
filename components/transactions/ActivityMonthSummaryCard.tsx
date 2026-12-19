@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { BarChart3 } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
-import { formatIDR } from "@/lib/format";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import type { ActivityWalletSummaryDTO } from "@/types/api";
 import type { ActivityPeriod } from "./activityUrl";
 
@@ -120,7 +120,13 @@ export function ActivityMonthSummaryCard({
               className="financial-value mt-1.5 truncate text-[clamp(0.95rem,4vw,1.15rem)] font-bold tabular-nums text-white"
               aria-live="polite"
             >
-              {totals ? formatIDR(metric.value ?? 0) : error ? "Tidak tersedia" : "Memuat..."}
+              {totals ? (
+                <AnimatedAmount amountMinor={metric.value ?? 0} />
+              ) : error ? (
+                "Tidak tersedia"
+              ) : (
+                "Memuat..."
+              )}
             </dd>
           </div>
         ))}

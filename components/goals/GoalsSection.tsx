@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AnimatePresence, m } from "motion/react";
 import { ChevronRight, Plus, RefreshCw, Target, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
+import { MotionSheet } from "@/components/ui/MotionSheet";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { GoalDetailSheet } from "./GoalDetailSheet";
 import { MoneyInput } from "@/components/ui/MoneyInput";
 import { isValidMoneyAmount } from "@/lib/money-input";
@@ -13,8 +16,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { UndoToast } from "@/components/transactions/UndoToast";
 import { formatDateLabel, todayJakarta } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import type { GoalDTO, GoalListDTO } from "@/types/api";
 
 /*
@@ -46,10 +47,6 @@ export function GoalsSection() {
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustError, setAdjustError] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
-  const adjustPanelRef = useRef<HTMLDivElement>(null);
-  const { closing: adjustClosing, requestClose: requestAdjustClose } = useAnimatedClose(() => {
-    setAdjust(null);
-  });
 
   const [showTrash, setShowTrash] = useState(false);
   const [trash, setTrash] = useState<GoalDTO[] | null>(null);
@@ -60,8 +57,6 @@ export function GoalsSection() {
   const [goalToTrash, setGoalToTrash] = useState<GoalDTO | null>(null);
   const [trashingId, setTrashingId] = useState<string | null>(null);
   const [detailGoal, setDetailGoal] = useState<GoalDTO | null>(null);
-
-  useDialogFocusTrap(adjust !== null, adjustPanelRef, requestAdjustClose);
 
   const reload = useCallback(async () => {
     try {
@@ -183,7 +178,9 @@ export function GoalsSection() {
       return;
     }
     if (response.ok && response.data) {
-      setGoals((rows) => rows?.map((row) => (row.id === adjust.id ? (response.data as GoalDTO) : row)) ?? rows);
+      const updated = response.data as GoalDTO;
+      setGoals((rows) => rows?.map((row) => (row.id === adjust.id ? updated : row)) ?? rows);
+      setDetailGoal((current) => (current?.id === adjust.id ? updated : current));
       setAdjust(null);
       return;
     }
@@ -278,9 +275,19 @@ export function GoalsSection() {
           <Target className="h-5 w-5 text-green" aria-hidden="true" />
           Daftar target
         </h2>
-        <span className="shrink-0 rounded-full bg-card/75 px-3 py-1 text-xs font-semibold text-ink-2">
-          {goals?.length ?? 0} aktif
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          {goals?.some((goal) => goal.progressPercent >= 100) ? (
+            <FinnyMascot
+              angle="front"
+              mood="celebrate"
+              label="Ada target tabungan yang sudah tercapai"
+              className="h-11 w-11"
+            />
+          ) : null}
+          <span className="shrink-0 rounded-full bg-card/75 px-3 py-1 text-xs font-semibold text-ink-2">
+            {goals?.length ?? 0} aktif
+          </span>
+        </div>
       </div>
       <p className="mt-1 text-sm text-ink-2">
         Mencatat progres di sini tidak memindahkan uang.
@@ -300,11 +307,19 @@ export function GoalsSection() {
 
       {goals && goals.length > 0 ? (
         <ul className="mt-5 space-y-2.5">
+          <AnimatePresence initial={false}>
           {goals.map((goal) => {
             const isLate = goal.deadline !== null && goal.deadline < today;
             const rowLabel = `Detail ${goal.name}. Progres ${goal.progressPercent} persen. Buka detail.${isLate ? ` Melewati tenggat ${formatDateLabel(goal.deadline as string)}.` : ""}`;
             return (
-              <li key={goal.id} className="rounded-2xl border border-card-border bg-card/75">
+              <m.li
+                key={goal.id}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.985 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                className="rounded-2xl border border-card-border bg-card/75"
+              >
                 <button
                   type="button"
                   data-testid="goal-item"
@@ -339,7 +354,7 @@ export function GoalsSection() {
                     role="img"
                     aria-label={`${goal.name} ${goal.progressPercent} persen`}
                   >
-                    <div className="h-full rounded-full bg-green transition-all duration-500" style={{ width: `${goal.progressPercent}%` }} />
+                    <div className="h-full rounded-full bg-green transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ width: `${goal.progressPercent}%` }} />
                   </div>
                   <div className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs font-semibold text-ink-2">
                     <span className="whitespace-nowrap tabular-nums">
@@ -352,18 +367,30 @@ export function GoalsSection() {
                     </span>
                   </div>
                 </button>
-              </li>
+              </m.li>
             );
           })}
+          </AnimatePresence>
         </ul>
       ) : (
-        <p className="mt-4 text-lg font-bold text-ink">Belum ada target tabungan</p>
+        <div className="mt-4 rounded-2xl bg-card/70 px-4 py-4">
+          <div className="flex items-center gap-3">
+            <FinnyMascot
+              angle="peeking"
+              mood="cheerful"
+              interactive
+              label="Sapa Finny"
+              className="h-14 w-16 shrink-0"
+            />
+            <div>
+              <p className="text-lg font-bold text-ink">Belum ada target tabungan</p>
+              <p className="mt-1 text-sm text-ink-2">
+                Tentukan target pertamamu lewat tombol Buat target baru, misal dana darurat atau liburan keluarga.
+              </p>
+            </div>
+          </div>
+        </div>
       )}
-      {goals && goals.length === 0 ? (
-        <p className="mt-1 text-sm text-ink-2">
-          Tentukan target pertamamu lewat tombol Buat target baru, misal dana darurat atau liburan keluarga.
-        </p>
-      ) : null}
 
       {showCreate ? (
         <form className="mt-6 space-y-3 rounded-2xl bg-card/75 p-4" onSubmit={handleCreate} noValidate>
@@ -441,8 +468,17 @@ export function GoalsSection() {
             <p className="mt-3 text-sm text-ink-2">Tidak ada target di daftar terhapus.</p>
           ) : (
             <ul className="mt-3 space-y-2">
+              <AnimatePresence initial={false}>
               {trash.map((goal) => (
-                <li key={goal.id} data-testid="goals-trash-item" className="flex items-center justify-between gap-3 rounded-2xl bg-card/75 px-4 py-3">
+                <m.li
+                  key={goal.id}
+                  data-testid="goals-trash-item"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.985 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-card/75 px-4 py-3"
+                >
                   <span className="min-w-0 break-words text-sm font-semibold text-ink">{goal.name}</span>
                   <button
                     type="button"
@@ -452,8 +488,9 @@ export function GoalsSection() {
                   >
                     {restoringId === goal.id ? "Memulihkan" : "Pulihkan"}
                   </button>
-                </li>
+                </m.li>
               ))}
+              </AnimatePresence>
             </ul>
           )
         ) : null}
@@ -468,16 +505,14 @@ export function GoalsSection() {
         />
       ) : null}
 
-      {detailGoal ? (
-        <GoalDetailSheet
-          goal={detailGoal}
-          onClose={() => setDetailGoal(null)}
-          onRecord={(goal) => startAdjust(goal, "add")}
-          onCorrect={(goal) => startAdjust(goal, "subtract")}
-          onDelete={(goal) => setGoalToTrash(goal)}
-          inert={goalToTrash !== null}
-        />
-      ) : null}
+      <GoalDetailSheet
+        goal={detailGoal}
+        onClose={() => setDetailGoal(null)}
+        onRecord={(goal) => startAdjust(goal, "add")}
+        onCorrect={(goal) => startAdjust(goal, "subtract")}
+        onDelete={(goal) => setGoalToTrash(goal)}
+        inert={goalToTrash !== null || adjust !== null}
+      />
 
       <ConfirmActionDialog
         open={goalToTrash !== null}
@@ -489,29 +524,25 @@ export function GoalsSection() {
         onConfirm={() => void handleTrash()}
       />
 
-      {adjust ? (
-        <div
-          className={`modal-overlay fixed inset-0 z-[80] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4${adjustClosing ? " modal-closing-overlay" : ""}`}
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) requestAdjustClose();
-          }}
-        >
-          <div
-            ref={adjustPanelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="goal-adjust-title"
-            tabIndex={-1}
-            data-testid="adjust-dialog"
-            className={`w-full max-w-lg rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6${adjustClosing ? " modal-closing-panel" : ""}`}
-          >
+      <MotionSheet
+        open={adjust !== null}
+        onClose={() => setAdjust(null)}
+        dirty={adjustAmount.trim().length > 0}
+        busy={adjusting}
+        ariaLabelledBy="goal-adjust-title"
+        zIndexClassName="z-[80]"
+        panelClassName="max-w-lg p-5 sm:p-6"
+        panelDataTestId="adjust-dialog"
+      >
+        {({ requestClose }) => (adjust ? (
+          <>
             <div className="flex items-center justify-between gap-3">
               <h3 id="goal-adjust-title" className="text-lg font-semibold tracking-tight text-ink">
                 {adjust.direction === "add" ? "Catat progres" : "Koreksi progres"}
               </h3>
               <button
                 type="button"
-                onClick={requestAdjustClose}
+                onClick={requestClose}
                 aria-label="Tutup"
                 className="flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
               >
@@ -539,16 +570,16 @@ export function GoalsSection() {
               </p>
             )}
             <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="secondary" onClick={requestAdjustClose} disabled={adjusting}>
+              <Button type="button" variant="secondary" onClick={requestClose} disabled={adjusting}>
                 Batal
               </Button>
               <Button type="button" onClick={() => void submitAdjust()} isLoading={adjusting} loadingLabel="Menyimpan">
                 Simpan progres
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null)}
+      </MotionSheet>
     </section>
   );
 }

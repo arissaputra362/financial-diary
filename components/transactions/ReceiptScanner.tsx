@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, ImageIcon, RefreshCw, Sparkles } from "lucide-react";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
@@ -723,7 +724,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
           ? "Struk ini sudah terhubung ke transaksi di dompet Bersama, jadi foto struknya tetap bisa dilihat anggota keluarga, meskipun transaksi barumu kamu simpan di dompet Pribadi. Rincian transaksi barumu tetap hanya milikmu."
           : null;
     return (
-      <div className="space-y-5">
+      <div className="space-y-5 stagger-reveal">
         <div className="flex items-start gap-2 rounded-2xl bg-mint px-4 py-3">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-green" aria-hidden="true" />
           <div>
@@ -1033,18 +1034,27 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
 function ScanningCard({ previewUrl }: { previewUrl: string | null }) {
   return (
     <div className="rounded-3xl border-2 border-success-border bg-mint p-6">
-      <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-2xl bg-card text-green">
-        {previewUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={previewUrl} alt="Pratinjau struk" className="h-full w-full rounded-2xl object-cover" />
-        ) : (
-          <ImageIcon className="h-8 w-8" aria-hidden="true" />
-        )}
+      <div className="mx-auto flex items-center justify-center gap-3">
+        <div className="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl bg-card text-green">
+          {previewUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={previewUrl} alt="Pratinjau struk" className="h-full w-full rounded-2xl object-cover" />
+              <span
+                aria-hidden="true"
+                className="scan-beam pointer-events-none absolute inset-x-0 top-0 h-1.5 bg-emerald-400 shadow-[0_0_14px_rgba(52,211,153,0.85)]"
+              />
+            </>
+          ) : (
+            <ImageIcon className="h-8 w-8" aria-hidden="true" />
+          )}
+        </div>
+        <FinnyMascot angle="side" mood="scanning" className="h-20 w-20 shrink-0" />
       </div>
-      <p className="mt-4 animate-pulse text-[15px] font-semibold text-ink motion-reduce:animate-none">
+      <p className="mt-4 animate-pulse text-center text-[15px] font-semibold text-ink motion-reduce:animate-none">
         AI sedang membaca strukmu...
       </p>
-      <p className="mt-1 text-sm text-ink-2">Mengambil total, nama toko, dan tanggal...</p>
+      <p className="mt-1 text-center text-sm text-ink-2">Mengambil total, nama toko, dan tanggal...</p>
       <div className="mx-auto mt-4 h-1 w-40 animate-pulse rounded-full bg-brand-green motion-reduce:animate-none" />
     </div>
   );

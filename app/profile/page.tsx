@@ -21,6 +21,11 @@ import { ProfileToast, type ProfileToastTone } from "@/components/profile/Profil
 import { EditNameSheet } from "@/components/profile/EditNameSheet";
 import { EditAvatarSheet } from "@/components/profile/EditAvatarSheet";
 import { ChangePasswordSheet } from "@/components/profile/ChangePasswordSheet";
+import {
+  invalidateClientProfile,
+  patchClientProfileAvatar,
+  patchClientProfileDisplayName,
+} from "@/lib/client-profile";
 
 type MeState = {
   user: { id: string; email: string; displayName: string; avatarUrl: string | null };
@@ -53,6 +58,7 @@ export default function ProfilePage() {
     try {
       const response = await fetch("/api/auth/me");
       if (response.status === 401) {
+        invalidateClientProfile();
         router.push("/login");
         return;
       }
@@ -90,6 +96,7 @@ export default function ProfilePage() {
         setToast({ tone: "error", message: "Belum bisa keluar. Coba lagi." });
         return;
       }
+      invalidateClientProfile();
       router.push("/login");
     } catch {
       setLogoutOpen(false);
@@ -276,6 +283,10 @@ export default function ProfilePage() {
                 ? { ...current, user: { ...current.user, displayName: nextName } }
                 : current,
             );
+            patchClientProfileDisplayName(nextName);
+            window.dispatchEvent(
+              new CustomEvent("profile-updated", { detail: { displayName: nextName } }),
+            );
             setNameOpen(false);
             setToast({ tone: "success", message: "Nama berhasil diperbarui." });
           }}
@@ -294,6 +305,7 @@ export default function ProfilePage() {
                 ? { ...current, user: { ...current.user, avatarUrl: nextAvatarUrl } }
                 : current,
             );
+            patchClientProfileAvatar(nextAvatarUrl);
             window.dispatchEvent(
               new CustomEvent("profile-avatar-updated", { detail: { avatarUrl: nextAvatarUrl } }),
             );

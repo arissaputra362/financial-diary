@@ -1,19 +1,16 @@
 "use client";
 
-import { useRef } from "react";
 import { Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { useAnimatedClose } from "@/hooks/useAnimatedClose";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { formatDateLabel, todayJakarta } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
 import type { GoalDTO } from "@/types/api";
 
 /*
   Detail untuk satu target tabungan: progres meter dan tiga aksi berjenjang.
-  Pakai pola sheet yang sama dengan TransactionDetailSheet (useAnimatedClose +
-  useDialogFocusTrap) — Escape menutup, Tab tertahan di dalam panel, dan fokus
-  kembali ke baris yang membuka sheet saat ditutup.
+  Pakai MotionSheet yang sama dengan sheet lain, sehingga Escape menutup, Tab
+  tertahan di dalam panel, dan fokus kembali ke baris yang membuka sheet.
 */
 
 export interface GoalDetailSheetProps {
@@ -27,34 +24,20 @@ export interface GoalDetailSheetProps {
 }
 
 export function GoalDetailSheet({ goal, onClose, onRecord, onCorrect, onDelete, inert }: GoalDetailSheetProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-  const { closing, requestClose } = useAnimatedClose(onClose);
-
-  useDialogFocusTrap(goal !== null, panelRef, requestClose);
-
-  if (!goal) return null;
-
-  const isLate = goal.deadline !== null && goal.deadline < todayJakarta();
-  const remaining = Math.max(0, goal.targetAmountMinor - goal.savedAmountMinor);
+  const isLate = goal !== null && goal.deadline !== null && goal.deadline < todayJakarta();
+  const remaining = goal ? Math.max(0, goal.targetAmountMinor - goal.savedAmountMinor) : 0;
 
   return (
-    <div
-      inert={inert ? true : undefined}
-      aria-hidden={inert ? true : undefined}
-      className="modal-overlay fixed inset-0 z-[60] flex items-end justify-center bg-scrim/40 sm:items-center sm:p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) requestClose();
-      }}
+    <MotionSheet
+      open={goal !== null}
+      onClose={onClose}
+      inert={inert}
+      ariaLabelledBy="goal-detail-title"
+      zIndexClassName="z-[60]"
+      panelClassName="max-w-lg p-5 sm:p-6"
     >
-      <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby="goal-detail-title"
-        inert={inert ? true : undefined}
-        className={`max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:rounded-3xl sm:p-6${closing ? " modal-closing-panel" : ""}`}
-      >
+      {({ requestClose }) => (goal ? (
+        <>
         <div className="flex items-center justify-between gap-3">
           <h2 id="goal-detail-title" className="text-lg font-semibold tracking-tight text-ink">
             {goal.name}
@@ -111,7 +94,8 @@ export function GoalDetailSheet({ goal, onClose, onRecord, onCorrect, onDelete, 
             Hapus target
           </button>
         </div>
-      </div>
-    </div>
+        </>
+      ) : null)}
+    </MotionSheet>
   );
 }

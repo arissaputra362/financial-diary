@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import { RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -128,6 +129,7 @@ export function TransactionList({
       </Card>
     ) : (
       <EmptyState
+        illustration="finny"
         title="Belum ada transaksi"
         description={
           emptyDescription ??
@@ -143,17 +145,20 @@ export function TransactionList({
       <div className="space-y-4">
         <Card className="px-4 py-2">
           <ul className="divide-y divide-row-divider">
+            <AnimatePresence initial={false}>
             {rows.map((row) => (
               <RowItem
                 key={row.id}
                 row={row}
                 mode={mode}
                 busy={deletingId === row.id || restoringId === row.id}
+                animated
                 onOpenDetail={onOpenDetail}
                 onDelete={onDelete}
                 onRestore={onRestore}
               />
             ))}
+            </AnimatePresence>
           </ul>
         </Card>
         {loadingMore ? <LoadingMoreRows /> : null}
@@ -176,17 +181,20 @@ export function TransactionList({
             {group.label}
           </h3>
           <ul className="divide-y divide-row-divider">
+            <AnimatePresence initial={false}>
             {group.rows.map((row) => (
               <RowItem
                 key={row.id}
                 row={row}
                 mode={mode}
                 busy={deletingId === row.id || restoringId === row.id}
+                animated
                 onOpenDetail={onOpenDetail}
                 onDelete={onDelete}
                 onRestore={onRestore}
               />
             ))}
+            </AnimatePresence>
           </ul>
         </Card>
       ))}
@@ -219,6 +227,7 @@ function RowItem({
   row,
   mode,
   busy,
+  animated = false,
   onOpenDetail,
   onDelete,
   onRestore,
@@ -226,6 +235,7 @@ function RowItem({
   row: TransactionDTO;
   mode: "active" | "trash";
   busy: boolean;
+  animated?: boolean;
   onOpenDetail: (row: TransactionDTO) => void;
   onDelete: (row: TransactionDTO) => void;
   onRestore: (row: TransactionDTO) => void;
@@ -260,6 +270,7 @@ function RowItem({
       note={visibleNote}
       onOpen={() => onOpenDetail(row)}
       busy={busy}
+      animated={animated}
       openLabel={`Buka detail transaksi ${signedAmountLabel} ${title}`}
       action={mode === "active" ? (
         <button
