@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { BootSignal } from "@/components/layout/BootSignal";
 import { MotionProvider } from "@/components/providers/MotionProvider";
+import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -116,6 +117,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <MotionProvider>{children}</MotionProvider>
         <BootSignal />
+        <ServiceWorkerRegistrar />
         <div
           id="boot-fallback"
           hidden

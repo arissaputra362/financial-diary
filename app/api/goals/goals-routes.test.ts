@@ -46,6 +46,9 @@ function buildHarness() {
     institutions: {} as AuthenticatedContext["institutions"],
     imports: {} as AuthenticatedContext["imports"],
     advisor: {} as AuthenticatedContext["advisor"],
+    notifications: {} as AuthenticatedContext["notifications"],
+    gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
+    gmailSync: {} as AuthenticatedContext["gmailSync"],
   };
   return { context, store };
 }

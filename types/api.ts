@@ -6,7 +6,7 @@
 */
 
 export type TransactionType = "MONEY_IN" | "MONEY_OUT" | "TRANSFER";
-export type TransactionSource = "MANUAL" | "OCR" | "IMPORT";
+export type TransactionSource = "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
 
 /* ── Wallets (T-009 / F6) ──────────────────────────────────────────── */
 
@@ -621,4 +621,115 @@ export type ImportUndoResultDTO = {
   batch: ImportBatchDTO;
   restoredRows: number;
   softDeletedTransactions: number;
+};
+
+/* Gmail Auto-Sync & PWA Web Push (Fitur 9) */
+
+export type GmailConnectionStatusDTO =
+  | "ACTIVE"
+  | "PAUSED"
+  | "REAUTH_REQUIRED"
+  | "DISCONNECTED";
+
+export type GmailSyncItemStatusDTO =
+  | "AUTO_SAVED"
+  | "NEEDS_REVIEW"
+  | "CONFIRMED"
+  | "SKIPPED"
+  | "DUPLICATE"
+  | "FAILED";
+
+export type NotificationPreferencesDTO = {
+  notifyGmailAutoSaved: boolean;
+  notifyGmailNeedsReview: boolean;
+};
+
+export type PushSubscriptionDTO = {
+  id: string;
+  /** Browser push endpoint, used by the settings sheet to match this device. */
+  endpoint: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+export type NotificationStatusDTO = {
+  publicKey: string | null;
+  enabled: boolean;
+  subscriptions: PushSubscriptionDTO[];
+  preferences: NotificationPreferencesDTO;
+};
+
+export type GmailConnectionDTO = {
+  id: string;
+  gmailEmail: string;
+  status: GmailConnectionStatusDTO;
+  fallbackWalletId: string | null;
+  useFallbackWallet: boolean;
+  autoSaveEnabled: boolean;
+  autoSaveMinConfidence: number;
+  lastSyncedAt: string | null;
+  lastErrorCode: string | null;
+  watchExpiration: string | null;
+  createdAt: string;
+};
+
+export type GmailWalletRuleDTO = {
+  id: string;
+  institutionKey: string;
+  senderDomain: string | null;
+  accountLast4: string | null;
+  targetWalletId: string;
+  targetWallet: WalletRefDTO | null;
+  createdAt: string;
+};
+
+export type GmailExtractedDTO = {
+  isFinancialSlip: boolean;
+  type: "MONEY_IN" | "MONEY_OUT" | null;
+  amountMinor: number | null;
+  currencyCode: string | null;
+  occurredAt: string | null;
+  category: string | null;
+  sourceInstitution: string | null;
+  accountLast4: string | null;
+  merchant: string | null;
+  confidence: number;
+  notes: string | null;
+};
+
+export type GmailSyncItemDTO = {
+  id: string;
+  connectionId: string;
+  gmailMessageId: string;
+  gmailThreadId: string | null;
+  receivedAt: string;
+  sender: string;
+  subject: string;
+  status: GmailSyncItemStatusDTO;
+  extracted: GmailExtractedDTO | null;
+  detectedInstitutionKey: string | null;
+  detectedAccountLast4: string | null;
+  resolvedWalletId: string | null;
+  routingReason: string | null;
+  confidence: number | null;
+  transactionId: string | null;
+  duplicateOfTransactionId: string | null;
+  errorCode: string | null;
+  candidateWalletIds: string[];
+  createdAt: string;
+};
+
+export type GmailIntegrationDTO = {
+  connections: GmailConnectionDTO[];
+  walletRules: GmailWalletRuleDTO[];
+  pendingReviewCount: number;
+};
+
+export type GmailSyncResultDTO = {
+  processed: number;
+  autoSaved: number;
+  needsReview: number;
+  skipped: number;
+  failed: number;
 };

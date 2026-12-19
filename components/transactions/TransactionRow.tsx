@@ -17,6 +17,7 @@ export interface TransactionRowProps {
   openLabel?: string;
   busy?: boolean;
   className?: string;
+  highlighted?: boolean;
   transferAmount?: "signed" | "raw";
   /** Subtle mount/exit animation for rows changed in a list (never `layout`). */
   animated?: boolean;
@@ -32,6 +33,7 @@ export function TransactionRow({
   openLabel,
   busy = false,
   className,
+  highlighted = false,
   transferAmount = "signed",
   animated = false,
 }: TransactionRowProps) {
@@ -45,7 +47,14 @@ export function TransactionRow({
     <>
       <CategoryIcon category={row.category} transfer={transfer} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] font-medium text-ink">{title}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-[15px] font-medium text-ink">{title}</span>
+          {row.source === "GMAIL" ? (
+            <span className="shrink-0 rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-semibold text-green">
+              Gmail
+            </span>
+          ) : null}
+        </span>
         <span className="mt-0.5 block truncate text-xs text-ink-3">{subtitle}</span>
         {note ? (
           <span className="mt-0.5 block truncate text-[11px] leading-4 text-ink-3">{note}</span>
@@ -66,6 +75,11 @@ export function TransactionRow({
         {amount}
       </span>
     </>
+  );
+
+  const liClassName = cn(
+    className,
+    highlighted && "-mx-2 rounded-2xl bg-mint/60 px-2 ring-1 ring-success-border",
   );
 
   const inner = (
@@ -90,16 +104,21 @@ export function TransactionRow({
   if (animated) {
     return (
       <m.li
+        data-transaction-id={row.id}
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.985 }}
         transition={{ duration: 0.16, ease: "easeOut" }}
-        className={className}
+        className={liClassName}
       >
         {inner}
       </m.li>
     );
   }
 
-  return <li className={className}>{inner}</li>;
+  return (
+    <li data-transaction-id={row.id} className={liClassName}>
+      {inner}
+    </li>
+  );
 }

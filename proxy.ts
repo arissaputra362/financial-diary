@@ -8,7 +8,13 @@ import { SESSION_COOKIE, verifySession } from "./lib/server/session";
   sliding cookie (ADR-002).
 */
 
-const PUBLIC_API_ROUTES = new Set(["/api/auth/signup", "/api/auth/login"]);
+const PUBLIC_API_ROUTES = new Set([
+  "/api/auth/signup",
+  "/api/auth/login",
+  /* Verified inside each handler: Google OIDC JWT / CRON_SECRET (ADR-009). */
+  "/api/webhooks/gmail",
+  "/api/cron/gmail-maintenance",
+]);
 function unauthorizedResponse(): NextResponse {
   return NextResponse.json(
     { error: { code: "UNAUTHORIZED", message: "Silakan masuk kembali.", fieldErrors: null } },

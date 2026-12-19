@@ -47,6 +47,23 @@ enum TransactionSource {
   MANUAL
   OCR
   IMPORT
+  GMAIL
+}
+
+enum GmailConnectionStatus {
+  ACTIVE
+  PAUSED
+  REAUTH_REQUIRED
+  DISCONNECTED
+}
+
+enum GmailSyncItemStatus {
+  AUTO_SAVED
+  NEEDS_REVIEW
+  CONFIRMED
+  SKIPPED
+  DUPLICATE
+  FAILED
 }
 
 enum ImportBatchStatus {
@@ -157,6 +174,10 @@ model User {
   goldAssetsCreated      GoldAsset[]             @relation("GoldAssetCreatedBy")
   goldAssetsDeleted      GoldAsset[]             @relation("GoldAssetDeletedBy")
   importBatchesCreated   ImportBatch[]           @relation("ImportBatchCreatedBy")
+  gmailConnections       GmailConnection[]
+  gmailWalletRules       GmailWalletRule[]
+  gmailSyncItems         GmailSyncItem[]
+  pushSubscriptions      PushSubscription[]
 
   @@index([email])
   @@map("user")
@@ -175,19 +196,23 @@ model Household {
   budgetCyclePendingDay           Int?             @map("budget_cycle_pending_day")
   budgetCyclePendingEffectiveFrom DateTime?        @map("budget_cycle_pending_effective_from") @db.Date
 
-  owner            User              @relation("HouseholdOwner", fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  memberships      Membership[]
-  invites          Invite[]
-  membershipEvents MembershipEvent[]
-  transactions     Transaction[]
-  wallets          Wallet[]
-  savingsGoals     SavingsGoal[]
-  receipts         Receipt[]
-  advisorInsights  AdvisorInsight[]
-  budgets          HouseholdBudget[]
-  personalBudgets  PersonalBudget[]
-  goldAssets       GoldAsset[]
-  importBatches    ImportBatch[]
+  owner             User               @relation("HouseholdOwner", fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  memberships       Membership[]
+  invites           Invite[]
+  membershipEvents  MembershipEvent[]
+  transactions      Transaction[]
+  wallets           Wallet[]
+  savingsGoals      SavingsGoal[]
+  receipts          Receipt[]
+  advisorInsights   AdvisorInsight[]
+  budgets           HouseholdBudget[]
+  personalBudgets   PersonalBudget[]
+  goldAssets        GoldAsset[]
+  importBatches     ImportBatch[]
+  gmailConnections  GmailConnection[]
+  gmailWalletRules  GmailWalletRule[]
+  gmailSyncItems    GmailSyncItem[]
+  pushSubscriptions PushSubscription[]
 
   @@index([ownerUserId])
   @@map("household")
@@ -313,14 +338,16 @@ model Transaction {
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  household             Household        @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy             User             @relation("TransactionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  receipt               Receipt?         @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  deletedBy             User?            @relation("TransactionDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  wallet                Wallet           @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  importBatch           ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  importDraftDuplicates ImportDraftRow[] @relation("ImportDraftDuplicateTransaction")
-  importDraftSavedRows  ImportDraftRow[] @relation("ImportDraftSavedTransaction")
+  household                 Household        @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                 User             @relation("TransactionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  receipt                   Receipt?         @relation(fields: [receiptId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  deletedBy                 User?            @relation("TransactionDeletedBy", fields: [deletedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  wallet                    Wallet           @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  importBatch               ImportBatch?     @relation(fields: [importBatchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  importDraftDuplicates     ImportDraftRow[] @relation("ImportDraftDuplicateTransaction")
+  importDraftSavedRows      ImportDraftRow[] @relation("ImportDraftSavedTransaction")
+  gmailSyncItemsTransaction GmailSyncItem[]  @relation("GmailSyncTransaction")
+  gmailSyncItemsDuplicate   GmailSyncItem[]  @relation("GmailSyncDuplicateTransaction")
 
   @@unique([householdId, transferGroupId, type])
   @@index([householdId, deletedAt, occurredAt(sort: Desc)])
@@ -350,14 +377,17 @@ model Wallet {
   createdAt             DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt             DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  household           Household              @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy           User                   @relation("WalletCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  archivedBy          User?                  @relation("WalletArchivedBy", fields: [archivedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  officialInstitution BankInstitution?       @relation("WalletOfficialInstitution", fields: [officialInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  customInstitution     UserCustomInstitution? @relation("WalletCustomInstitution", fields: [customInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  transactions          Transaction[]
-  importBatches         ImportBatch[]          @relation("ImportBatchSourceWallet")
-  importDraftTargetRows ImportDraftRow[]       @relation("ImportDraftTargetWallet")
+  household                Household              @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy                User                   @relation("WalletCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  archivedBy               User?                  @relation("WalletArchivedBy", fields: [archivedByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  officialInstitution      BankInstitution?       @relation("WalletOfficialInstitution", fields: [officialInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  customInstitution        UserCustomInstitution? @relation("WalletCustomInstitution", fields: [customInstitutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transactions             Transaction[]
+  importBatches            ImportBatch[]          @relation("ImportBatchSourceWallet")
+  importDraftTargetRows    ImportDraftRow[]       @relation("ImportDraftTargetWallet")
+  gmailFallbackConnections GmailConnection[]      @relation("GmailFallbackWallet")
+  gmailWalletRules         GmailWalletRule[]      @relation("GmailRuleTargetWallet")
+  gmailSyncItems           GmailSyncItem[]        @relation("GmailSyncResolvedWallet")
 
   @@unique([householdId, systemKey])
   @@unique([householdId, id])
@@ -497,14 +527,14 @@ model AdvisorInsight {
 
 /// ERD §3.12 — UNIQUE(household_id, period_start); period_end is derived, not stored.
 model HouseholdBudget {
-  id              String   @id @default(uuid()) @db.Uuid
-  householdId     String   @map("household_id") @db.Uuid
-  periodStart     DateTime @map("period_start") @db.Date
-  amountMinor     Decimal  @map("amount_minor") @db.Decimal(18, 2)
-  currencyCode    String   @default("IDR") @map("currency_code") @db.Char(3)
-  createdByUserId String   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  id              String    @id @default(uuid()) @db.Uuid
+  householdId     String    @map("household_id") @db.Uuid
+  periodStart     DateTime  @map("period_start") @db.Date
+  amountMinor     Decimal   @map("amount_minor") @db.Decimal(18, 2)
+  currencyCode    String    @default("IDR") @map("currency_code") @db.Char(3)
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
 
   household Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -518,15 +548,15 @@ model HouseholdBudget {
 /// period_start). No soft delete. Access is always resolved from the session
 /// user, with no owner override and no client-supplied userId.
 model PersonalBudget {
-  id              String   @id @default(uuid()) @db.Uuid
-  householdId     String   @map("household_id") @db.Uuid
-  userId          String   @map("user_id") @db.Uuid
-  periodStart     DateTime @map("period_start") @db.Date
-  amountMinor     Decimal  @map("amount_minor") @db.Decimal(18, 2)
-  currencyCode    String   @default("IDR") @map("currency_code") @db.Char(3)
-  createdByUserId String   @map("created_by_user_id") @db.Uuid
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  id              String    @id @default(uuid()) @db.Uuid
+  householdId     String    @map("household_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  periodStart     DateTime  @map("period_start") @db.Date
+  amountMinor     Decimal   @map("amount_minor") @db.Decimal(18, 2)
+  currencyCode    String    @default("IDR") @map("currency_code") @db.Char(3)
+  createdByUserId String    @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
 
   household Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -646,28 +676,28 @@ model ImportBatch {
 }
 
 model ImportDraftRow {
-  id                       String               @id @default(uuid()) @db.Uuid
-  batchId                  String               @map("batch_id") @db.Uuid
-  sourceOrdinal            Int                  @map("source_ordinal")
-  sourceLocation           Json?                @map("source_location")
-  sourceFingerprint        String?              @map("source_fingerprint") @db.VarChar(64)
-  rawData                  Json?                @map("raw_data")
-  occurredAt               DateTime?            @map("occurred_at") @db.Timestamptz
-  amountMinor              Decimal?             @map("amount_minor") @db.Decimal(18, 2)
-  currencyCode             String               @default("IDR") @map("currency_code") @db.Char(3)
+  id                       String                @id @default(uuid()) @db.Uuid
+  batchId                  String                @map("batch_id") @db.Uuid
+  sourceOrdinal            Int                   @map("source_ordinal")
+  sourceLocation           Json?                 @map("source_location")
+  sourceFingerprint        String?               @map("source_fingerprint") @db.VarChar(64)
+  rawData                  Json?                 @map("raw_data")
+  occurredAt               DateTime?             @map("occurred_at") @db.Timestamptz
+  amountMinor              Decimal?              @map("amount_minor") @db.Decimal(18, 2)
+  currencyCode             String                @default("IDR") @map("currency_code") @db.Char(3)
   type                     ImportDraftRowType?
-  category                 String?              @db.VarChar
-  merchant                 String?              @db.VarChar(120)
-  sourceStatus             String?              @map("source_status") @db.VarChar(40)
-  confidence               Decimal?             @db.Decimal(4, 3)
-  targetWalletId           String?              @map("target_wallet_id") @db.Uuid
-  included                 Boolean              @default(false)
-  reviewStatus             ImportDraftRowStatus @map("review_status")
+  category                 String?               @db.VarChar
+  merchant                 String?               @db.VarChar(120)
+  sourceStatus             String?               @map("source_status") @db.VarChar(40)
+  confidence               Decimal?              @db.Decimal(4, 3)
+  targetWalletId           String?               @map("target_wallet_id") @db.Uuid
+  included                 Boolean               @default(false)
+  reviewStatus             ImportDraftRowStatus  @map("review_status")
   reviewStatusBeforeSave   ImportDraftRowStatus? @map("review_status_before_save")
-  duplicateOfTransactionId String?              @map("duplicate_of_transaction_id") @db.Uuid
-  transactionId            String?              @map("transaction_id") @db.Uuid
-  createdAt                DateTime             @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt                DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  duplicateOfTransactionId String?               @map("duplicate_of_transaction_id") @db.Uuid
+  transactionId            String?               @map("transaction_id") @db.Uuid
+  createdAt                DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   batch                  ImportBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   targetWallet           Wallet?      @relation("ImportDraftTargetWallet", fields: [targetWalletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -678,4 +708,115 @@ model ImportDraftRow {
   @@index([batchId, reviewStatus, sourceOrdinal], map: "import_draft_row_batch_status_ordinal_idx")
   @@index([batchId, included, sourceOrdinal], map: "import_draft_row_batch_included_ordinal_idx")
   @@map("import_draft_row")
+}
+
+// ─── Gmail Auto-Sync & PWA Web Push (Fitur 9) ─────────────────────────────────
+
+model GmailConnection {
+  id                    String                @id @default(uuid()) @db.Uuid
+  householdId           String                @map("household_id") @db.Uuid
+  userId                String                @map("user_id") @db.Uuid
+  gmailEmail            String                @map("gmail_email") @db.VarChar(255)
+  accessTokenEnc        String                @map("access_token_enc") @db.Text
+  refreshTokenEnc       String                @map("refresh_token_enc") @db.Text
+  tokenExpiresAt        DateTime              @map("token_expires_at") @db.Timestamptz
+  status                GmailConnectionStatus @default(ACTIVE)
+  fallbackWalletId      String?               @map("fallback_wallet_id") @db.Uuid
+  useFallbackWallet     Boolean               @default(false) @map("use_fallback_wallet")
+  autoSaveEnabled       Boolean               @default(true) @map("auto_save_enabled")
+  autoSaveMinConfidence Decimal               @default(0.850) @map("auto_save_min_confidence") @db.Decimal(4, 3)
+  lastHistoryId         String?               @map("last_history_id") @db.VarChar(64)
+  watchExpiration       DateTime?             @map("watch_expiration") @db.Timestamptz
+  lastSyncedAt          DateTime?             @map("last_synced_at") @db.Timestamptz
+  lastErrorCode         String?               @map("last_error_code") @db.VarChar(64)
+  reauthNotifiedAt      DateTime?             @map("reauth_notified_at") @db.Timestamptz
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  household      Household       @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  fallbackWallet Wallet?         @relation("GmailFallbackWallet", fields: [fallbackWalletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  syncItems      GmailSyncItem[]
+
+  @@unique([userId, gmailEmail])
+  @@index([gmailEmail, status])
+  @@index([status, watchExpiration])
+  @@map("gmail_connection")
+}
+
+model GmailWalletRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  householdId    String   @map("household_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  institutionKey String   @map("institution_key") @db.VarChar(80)
+  senderDomain   String?  @map("sender_domain") @db.VarChar(120)
+  accountLast4   String?  @map("account_last4") @db.VarChar(4)
+  targetWalletId String   @map("target_wallet_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  household    Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  targetWallet Wallet    @relation("GmailRuleTargetWallet", fields: [targetWalletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([householdId, userId, institutionKey])
+  @@map("gmail_wallet_rule")
+}
+
+model GmailSyncItem {
+  id                       String              @id @default(uuid()) @db.Uuid
+  connectionId             String              @map("connection_id") @db.Uuid
+  householdId              String              @map("household_id") @db.Uuid
+  userId                   String              @map("user_id") @db.Uuid
+  gmailMessageId           String              @map("gmail_message_id") @db.VarChar(128)
+  gmailThreadId            String?             @map("gmail_thread_id") @db.VarChar(128)
+  receivedAt               DateTime            @map("received_at") @db.Timestamptz
+  sender                   String              @db.VarChar(255)
+  subject                  String              @db.VarChar(255)
+  status                   GmailSyncItemStatus
+  extractedJson            Json?               @map("extracted_json")
+  detectedInstitutionKey   String?             @map("detected_institution_key") @db.VarChar(80)
+  detectedAccountLast4     String?             @map("detected_account_last4") @db.VarChar(4)
+  resolvedWalletId         String?             @map("resolved_wallet_id") @db.Uuid
+  routingReason            String?             @map("routing_reason") @db.VarChar(40)
+  confidence               Decimal?            @db.Decimal(4, 3)
+  sourceFingerprint        String?             @map("source_fingerprint") @db.VarChar(64)
+  transactionId            String?             @map("transaction_id") @db.Uuid
+  duplicateOfTransactionId String?             @map("duplicate_of_transaction_id") @db.Uuid
+  errorCode                String?             @map("error_code") @db.VarChar(64)
+  createdAt                DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  connection             GmailConnection @relation(fields: [connectionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  household              Household       @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user                   User            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  resolvedWallet         Wallet?         @relation("GmailSyncResolvedWallet", fields: [resolvedWalletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transaction            Transaction?    @relation("GmailSyncTransaction", fields: [transactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  duplicateOfTransaction Transaction?    @relation("GmailSyncDuplicateTransaction", fields: [duplicateOfTransactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([connectionId, gmailMessageId])
+  @@index([householdId, userId, status, receivedAt(sort: Desc)])
+  @@index([createdAt])
+  @@map("gmail_sync_item")
+}
+
+model PushSubscription {
+  id                     String    @id @default(uuid()) @db.Uuid
+  householdId            String    @map("household_id") @db.Uuid
+  userId                 String    @map("user_id") @db.Uuid
+  endpoint               String    @unique @db.Text
+  p256dh                 String    @db.VarChar(255)
+  auth                   String    @db.VarChar(255)
+  userAgent              String?   @map("user_agent") @db.VarChar(255)
+  notifyGmailAutoSaved   Boolean   @default(true) @map("notify_gmail_auto_saved")
+  notifyGmailNeedsReview Boolean   @default(true) @map("notify_gmail_needs_review")
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt             DateTime? @map("last_used_at") @db.Timestamptz
+  revokedAt              DateTime? @map("revoked_at") @db.Timestamptz
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([householdId, userId, revokedAt])
+  @@map("push_subscription")
 }

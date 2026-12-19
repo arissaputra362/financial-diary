@@ -57,6 +57,9 @@ function buildHarness(providerResult?: import("@/lib/server/providers/advisor").
       transaction as PlanningTransaction,
       provider,
     ),
+    notifications: {} as AuthenticatedContext["notifications"],
+    gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
+    gmailSync: {} as AuthenticatedContext["gmailSync"],
   };
   return { context, store, insight };
 }

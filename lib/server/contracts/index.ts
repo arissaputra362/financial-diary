@@ -6,3 +6,5 @@ export * from "./wallets";
 export * from "./goals";
 export * from "./ocr";
 export * from "./advisor";
+export * from "./notifications";
+export * from "./gmail";

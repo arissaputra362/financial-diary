@@ -65,6 +65,14 @@ export default async function TransactionsPage({
   const initialTransactionType =
     initialAdd && params.type === "TRANSFER" ? "TRANSFER" as const :
     initialAdd && params.type === "MONEY_IN" ? "MONEY_IN" as const : "MONEY_OUT" as const;
+  const highlight =
+    typeof params.highlight === "string" && UUID_PATTERN.test(params.highlight)
+      ? params.highlight
+      : undefined;
+  const gmailItem =
+    typeof params.gmailItem === "string" && UUID_PATTERN.test(params.gmailItem)
+      ? params.gmailItem
+      : undefined;
   return (
     <AppShell>
       {/* Keyed by view + month only. `add` is an intent handled inside
@@ -87,6 +95,8 @@ export default async function TransactionsPage({
         initialWalletIds={view === "active" ? walletIds : undefined}
         initialReportScope={reportScope}
         initialReportWalletIds={view === "ringkasan" ? walletIds : undefined}
+        initialHighlightId={highlight}
+        initialGmailItemId={gmailItem}
       />
     </AppShell>
   );

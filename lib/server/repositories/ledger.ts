@@ -98,7 +98,7 @@ export type StoredTransactionType = "MONEY_IN" | "MONEY_OUT";
 
 export interface ListFilters {
   type?: StoredTransactionType;
-  source?: "MANUAL" | "OCR" | "IMPORT";
+  source?: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
   category?: string;
   categories?: string[];
   /** Case-insensitive search across merchant and note. */
@@ -140,7 +140,7 @@ export interface TransactionRecord {
   merchant: string | null;
   note: string | null;
   occurredAt: Date;
-  source: "MANUAL" | "OCR" | "IMPORT";
+  source: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
   receiptId: string | null;
   transferGroupId: string | null;
   importBatchId?: string | null;
@@ -168,7 +168,7 @@ export interface TransactionRepository {
     merchant?: string | null;
     note?: string | null;
     occurredAt: Date;
-    source: "MANUAL" | "OCR" | "IMPORT";
+    source: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
     receiptId?: string | null;
     transferGroupId?: string | null;
     importBatchId?: string | null;

@@ -24,6 +24,7 @@ export interface TransactionListProps {
   error: string | null;
   mode: "active" | "trash";
   nextCursor: string | null;
+  highlightId?: string | null;
   deletingId: string | null;
   restoringId: string | null;
   /** Overrides the empty-state copy, for example month-aware wording. */
@@ -78,6 +79,7 @@ export function TransactionList({
   error,
   mode,
   nextCursor,
+  highlightId = null,
   deletingId,
   restoringId,
   emptyDescription,
@@ -153,6 +155,7 @@ export function TransactionList({
                 mode={mode}
                 busy={deletingId === row.id || restoringId === row.id}
                 animated
+                highlighted={highlightId === row.id}
                 onOpenDetail={onOpenDetail}
                 onDelete={onDelete}
                 onRestore={onRestore}
@@ -189,6 +192,7 @@ export function TransactionList({
                 mode={mode}
                 busy={deletingId === row.id || restoringId === row.id}
                 animated
+                highlighted={highlightId === row.id}
                 onOpenDetail={onOpenDetail}
                 onDelete={onDelete}
                 onRestore={onRestore}
@@ -228,6 +232,7 @@ function RowItem({
   mode,
   busy,
   animated = false,
+  highlighted,
   onOpenDetail,
   onDelete,
   onRestore,
@@ -236,6 +241,7 @@ function RowItem({
   mode: "active" | "trash";
   busy: boolean;
   animated?: boolean;
+  highlighted: boolean;
   onOpenDetail: (row: TransactionDTO) => void;
   onDelete: (row: TransactionDTO) => void;
   onRestore: (row: TransactionDTO) => void;
@@ -271,6 +277,7 @@ function RowItem({
       onOpen={() => onOpenDetail(row)}
       busy={busy}
       animated={animated}
+      highlighted={highlighted}
       openLabel={`Buka detail transaksi ${signedAmountLabel} ${title}`}
       action={mode === "active" ? (
         <button
