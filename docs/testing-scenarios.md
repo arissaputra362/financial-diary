@@ -78,11 +78,37 @@ Cara menjalankan perintah test (headless & headed) lihat [`docs/testing-regressi
 | GLD-01 | Empty State | Buka `/assets?tab=emas` | Heading `"Belum ada catatan emas"` tampil. |
 | GLD-02 | Happy | Klik `Tambah Emas`, isi `Antam Regression 1g`, berat `1` gr, modal beli `Rp2.100.000`, simpan | Item `Antam Regression 1g` tersimpan dan tampil di daftar portofolio emas. |
 | FAM-01 | Empty State | Buka `/family` | Teks `"Belum ada aktivitas bersama"` tampil. |
-| PRF-01 | Happy | Buka `/profile`, ubah nama menjadi `Owner Regression` dan simpan | Heading nama di profil langsung berubah menjadi `Owner Regression`. |
+| PRF-01 | Happy | Buka `/profile`, ubah nama di seksi `Informasi pribadi` menjadi `Owner Regression` dan simpan | Heading nama di profil langsung berubah menjadi `Owner Regression`. |
 
 ---
 
-## 6. Spec Spesialis Aktif Lainnya di `e2e/`
+## 6. Impor Mutasi (Kejar Catatan)
+*Test block: `Kejar Catatan statement import: CSV review edit persistence, transfer flow, confirm/undo, and duplicate recovery`*
+
+| ID | Tipe | Skenario | Hasil yang diharapkan |
+|---|---|---|---|
+| IMP-01 | Happy | Buka `Impor mutasi` di `/transactions`, pilih dompet `BCA Mutasi`, unggah CSV 4 baris | Sheet `Tinjau draft impor mutasi` menampilkan baris hasil parse (`PEMBELIAN MAKAN SIANG`, `GAJI UJI`, dan kandidat transfer). |
+| IMP-02 | Regression / Happy | Ubah kategori `PEMBELIAN MAKAN SIANG` ke `Transportasi` | Status `"Perubahan tersimpan."` tampil dan tetap bertahan saat batch ditutup lalu dibuka ulang. |
+| IMP-03 | Edge / Transfer | Periksa baris kredit transfer masuk dan pilih dompet pasangan `Mandiri Pasangan` pada debit transfer | Kredit transfer masuk tetap `Perlu dicek` dengan tombol `Transfer` nonaktif; memilih dompet pasangan pada debit transfer tidak auto-include sampai pengguna mengklik `Ikutkan`. |
+| IMP-04 | Happy / Undo | Klik `Simpan 3 transaksi`, lalu klik `Batalkan impor (Undo)` | Ringkasan menampilkan `3 baris disimpan`, lalu Undo membatalkan transaksi dan mengembalikan tampilan ke draft review dengan banner batal. |
+| IMP-05 | Negative / Recovery | Unggah ulang berkas CSV yang sama (HTTP `409`, dikecualikan dari console error) lalu klik `Buka batch sebelumnya` | Kartu pemulihan duplikat tampil dan membuka kembali batch sebelumnya beserta kategori `Transportasi` yang sudah disimpan. |
+
+---
+
+## 7. Sinkronisasi Gmail & Notifikasi HP (PWA)
+*Test block: `Gmail auto-sync settings, wallet rules CRUD, PWA notifications sheet, manifest/SW, and deep-link guard`*
+
+| ID | Tipe | Skenario | Hasil yang diharapkan |
+|---|---|---|---|
+| GML-01 | Smoke / PWA | Cek `GET /manifest.webmanifest` dan `GET /sw.js` | Keduanya mengembalikan HTTP `200`; manifest valid (`Financial Diary` + `icons`) dan SW memuat handler `push`. |
+| GML-02 | Security | Akses `/api/integrations/gmail` dan `/api/notifications/subscriptions` tanpa sesi | Keduanya fail-closed dengan HTTP `401`. |
+| GML-03 | Happy / Negative | Buka `/profile` -> `Kelola` (`Sinkronisasi Gmail`), submit aturan kosong, lalu buat & hapus aturan `BCA (*8821)` ke `BCA Gmail` | Validasi aturan kosong tampil sebagai alert; aturan `BCA (*8821)` tersimpan lalu terhapus kembali ke empty state. |
+| GML-04 | Edge / Guard | Pindah ke `Notifikasi HP` lewat `Lihat Notifikasi`, cek status switch, lalu klik `Kirim Uji Coba` saat belum aktif | Switch preferensi dalam keadaan disabled dan pesan `"Nyalakan notifikasi di HP ini dulu sebelum mengirim uji coba."` tampil. |
+| GML-05 | Edge / Deep Link | Buka `/transactions?gmailItem=00000000-0000-4000-8000-000000000000` | Notice `"Slip Gmail ini sudah tidak menunggu konfirmasi."` tampil dan parameter `gmailItem` dibersihkan dari URL. |
+
+---
+
+## 8. Spec Spesialis Aktif Lainnya di `e2e/`
 
 Selain `e2e/full-regression.spec.ts`, 4 spec spesialis berikut tetap aktif dan dijalankan oleh `bun run test:regression:all`:
 - `e2e/ocr-retry.spec.ts` — retry job OCR, konflik retry, dan fallback gambar tidak tersedia.
@@ -92,13 +118,13 @@ Selain `e2e/full-regression.spec.ts`, 4 spec spesialis berikut tetap aktif dan d
 
 ---
 
-## 7. Console Health Check (Semua Test)
+## 9. Console Health Check (Semua Test)
 
-Setiap test di `e2e/full-regression.spec.ts` memakai `trackConsoleErrors(page)` dan wajib berakhir dengan **0 console error** (kecuali HTTP `401` pada `AUTH-05` dan HTTP `422` pada `GOL-04` yang memang diuji sebagai *negative case*).
+Setiap test di `e2e/full-regression.spec.ts` memakai `trackConsoleErrors(page)` dan wajib berakhir dengan **0 console error** (kecuali HTTP `401` pada `AUTH-05`, HTTP `422` pada `GOL-04`, dan HTTP `409` pada `IMP-05` yang memang diuji sebagai *negative case*).
 
 ---
 
-## 7. Template Menambah Skenario Baru
+## 10. Template Menambah Skenario Baru
 
 Saat menambah fitur baru, tambahkan baris pada tabel di atas dan test terkait di `e2e/full-regression.spec.ts` dengan format:
 

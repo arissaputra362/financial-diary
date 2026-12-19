@@ -13,7 +13,7 @@ Dokumen ini berisi daftar perintah untuk menjalankan **unit test** dan **Playwri
 |---|---|---|
 | **Regression cepat (Headless)** | `bun run test:regression` | Menjalankan seluruh unit test (`vitest`) + `e2e/full-regression.spec.ts` (mobile `390×844`, `--workers=2`) tanpa membuka jendela browser, lalu menyimpan laporan HTML. |
 | **Regression cepat (Headed)** | `bun run test:regression:headed` | Menjalankan `e2e/full-regression.spec.ts` (mobile, `--workers=1`) dengan **jendela browser terlihat** agar alur UI bisa diamati langsung. |
-| **Regression 3 Viewport (Headless)** | `bun run test:regression:matrix` | Menjalankan seluruh unit test + `e2e/full-regression.spec.ts` pada ketiga viewport (**mobile, tablet, desktop** — 15 skenario total, `--workers=2`). |
+| **Regression 3 Viewport (Headless)** | `bun run test:regression:matrix` | Menjalankan seluruh unit test + `e2e/full-regression.spec.ts` pada ketiga viewport (**mobile, tablet, desktop** — 21 blok skenario total, `--workers=1`). |
 | **Semua spec E2E (Headless)** | `bun run test:regression:all` | Menjalankan seluruh unit test + **seluruh 5 spec aktif** di `e2e/` (`full-regression`, `ocr-retry`, `login-boot`, `smoke`, `theme`) pada 3 viewport (`mobile`, `tablet`, `desktop`). |
 | **Semua spec E2E (Headed)** | `bun run test:regression:all:headed` | Menjalankan seluruh 5 spec aktif di `e2e/` dengan jendela browser terlihat. |
 | **Buka laporan HTML** | `bun run test:e2e:report` | Membuka laporan hasil Playwright terakhir (`playwright-report/`). |
@@ -39,7 +39,7 @@ Dokumen ini berisi daftar perintah untuk menjalankan **unit test** dan **Playwri
 
 Rincian seluruh skenario (*happy path*, *negative case*, dan *edge case*) dipisahkan agar mudah dirawat:
 
-- Lihat [`docs/testing-scenarios.md`](./testing-scenarios.md) (`AUTH-01..06`, `HOME-01..04`, `WAL-01..07`, `TRX-01..07`, `BUD-01..03`, `GOL-01..04`, `GLD-01`, `FAM-01`, `PRF-01`).
+- Lihat [`docs/testing-scenarios.md`](./testing-scenarios.md) (`AUTH-01..06`, `HOME-01..04`, `WAL-01..07`, `TRX-01..08`, `BUD-01..03`, `GOL-01..04`, `GLD-01..02`, `FAM-01`, `PRF-01`, `IMP-01..05`, `GML-01..05`).
 
 ---
 

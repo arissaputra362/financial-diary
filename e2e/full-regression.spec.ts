@@ -1,12 +1,13 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createWallet, signUpOwner } from "./helpers";
 
 /*
   Master end-to-end regression suite for Financial Diary.
   Covers happy paths, negative validation cases, edge cases, and key UX fixes
-  across Auth, Home/Nav, Wallet & Bank Search, Transactions & Reports, Budget,
-  Savings Goals (including live GoalDetailSheet sync & inert focus lock), Gold,
-  Family, and Profile (including navbar cache sync).
+  across Auth, Home/Nav, Wallet & Bank Search, Transactions & Reports,
+  Statement Import (Kejar Catatan), Gmail Auto-Sync & PWA Push Notifications,
+  Budget, Savings Goals (including live GoalDetailSheet sync & inert focus lock),
+  Gold, Family, and Profile (including navbar cache sync).
 
   Run:
     bun run test:regression        (unit tests + this spec)
@@ -346,13 +347,237 @@ test.describe("Financial Diary — Full Regression", () => {
     await page.goto("/family");
     await expect(page.getByText(/Belum ada aktivitas bersama/i).first()).toBeVisible();
 
-    // Profile name edit updates cache/UI
+    // Profile name edit updates cache/UI (scoped to the Nama SettingsRow so it does not hit Aturan dompet Gmail).
     await page.goto("/profile");
-    await page.getByRole("button", { name: "Ubah" }).first().click();
+    await page
+      .locator("div.min-h-14", { has: page.getByText("Nama", { exact: true }) })
+      .getByRole("button", { name: "Ubah" })
+      .click();
     const nameDialog = page.getByRole("dialog", { name: "Ubah nama" });
     await nameDialog.getByLabel(/Nama yang ditampilkan/i).fill("Owner Regression");
     await nameDialog.getByRole("button", { name: "Simpan nama" }).click();
     await expect(page.getByRole("heading", { name: "Owner Regression" })).toBeVisible();
+
+    expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
+  });
+
+  test("Kejar Catatan statement import: CSV review edit persistence, transfer flow, confirm/undo, and duplicate recovery", async ({
+    page,
+  }) => {
+    // Intentional duplicate upload check triggers HTTP 409 (IMPORT_DUPLICATE_FILE).
+    const errors = trackConsoleErrors(page, [/status of 409/i]);
+    await signUpOwner(page);
+    await createWallet(page, {
+      name: "BCA Mutasi",
+      scope: "SHARING",
+      openingBalanceMinor: 2_000_000,
+    });
+    await createWallet(page, {
+      name: "Mandiri Pasangan",
+      scope: "PERSONAL",
+      openingBalanceMinor: 500_000,
+    });
+
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = String(now.getFullYear());
+    const dateCell = `${dd}/${mm}/${yyyy}`;
+    const csvBuffer = Buffer.from(
+      [
+        "Tanggal,Keterangan,Debit,Kredit",
+        `${dateCell},TRANSFER BI-FAST KE REKENING UJI,25000,`,
+        `${dateCell},TRANSFER BI-FAST DARI REKENING UJI,,40000`,
+        `${dateCell},PEMBELIAN MAKAN SIANG,18000,`,
+        `${dateCell},GAJI UJI,,500000`,
+      ].join("\n"),
+      "utf-8",
+    );
+
+    await page.goto("/transactions");
+    await page.locator("[data-import-statement-trigger]").click();
+    const importDialog = page.getByRole("dialog", { name: /Impor mutasi/i });
+    await expect(importDialog).toBeVisible();
+
+    // Ensure BCA Mutasi is selected as upload wallet.
+    const walletSelector = importDialog.getByRole("button", { name: /Ganti|Pilih dompet tujuan/i });
+    const walletSelectorText = await walletSelector.textContent();
+    if (!walletSelectorText?.includes("BCA Mutasi")) {
+      await walletSelector.click();
+      await page
+        .getByRole("dialog", { name: "Pilih dompet" })
+        .getByRole("option", { name: /BCA Mutasi/i })
+        .first()
+        .click();
+    }
+
+    // IMP-01: Upload CSV statement and verify review screen loads parsed rows.
+    await importDialog.locator('input[aria-label="Pilih berkas mutasi"]').setInputFiles({
+      name: "kejar-catatan-regression.csv",
+      mimeType: "text/csv",
+      buffer: csvBuffer,
+    });
+
+    const reviewDialog = page.getByRole("dialog", { name: /Tinjau draft impor mutasi/i });
+    // First upload compiles the import route and parses the file; allow extra headroom.
+    await expect(reviewDialog).toBeVisible({ timeout: 45_000 });
+    await expect(reviewDialog.getByText("PEMBELIAN MAKAN SIANG")).toBeVisible();
+    await expect(reviewDialog.getByText("GAJI UJI")).toBeVisible();
+
+    const ensureRowExpanded = async (row: Locator) => {
+      const toggle = row.locator("button[aria-expanded]");
+      if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+        await toggle.click();
+      }
+    };
+
+    // IMP-02: Edit category on ready row and verify server save feedback.
+    const mealRow = reviewDialog.locator("li", { hasText: "PEMBELIAN MAKAN SIANG" });
+    await ensureRowExpanded(mealRow);
+    await mealRow.getByLabel("Kategori").selectOption("transport");
+    await expect(mealRow.getByText("Perubahan tersimpan.")).toBeVisible();
+
+    // IMP-03: Incoming transfer stays NEEDS_REVIEW with Transfer button disabled;
+    // debit transfer requires partner wallet and does not auto-include on wallet pick.
+    const incomingTransferRow = reviewDialog.locator("li", {
+      hasText: "TRANSFER BI-FAST DARI REKENING UJI",
+    });
+    await expect(incomingTransferRow).toContainText(/Kemungkinan transfer masuk/i);
+    await ensureRowExpanded(incomingTransferRow);
+    await expect(
+      incomingTransferRow.getByRole("button", { name: "Transfer", exact: true }),
+    ).toBeDisabled();
+
+    const outgoingTransferRow = reviewDialog.locator("li", {
+      hasText: "TRANSFER BI-FAST KE REKENING UJI",
+    });
+    await ensureRowExpanded(outgoingTransferRow);
+    await outgoingTransferRow.getByRole("button", { name: /Pilih dompet pasangan/i }).click();
+    await page
+      .getByRole("dialog", { name: "Pilih dompet pasangan" })
+      .getByRole("option", { name: /Mandiri Pasangan/i })
+      .first()
+      .click();
+    await expect(outgoingTransferRow).toContainText("Mandiri Pasangan");
+
+    // Picking a partner wallet must not auto-include the row until the user explicitly includes it.
+    const includeTransferBtn = outgoingTransferRow.getByRole("button", {
+      name: /Ikutkan TRANSFER BI-FAST KE REKENING UJI/i,
+    });
+    await expect(includeTransferBtn).toHaveAttribute("aria-pressed", "false");
+    await includeTransferBtn.click();
+    await expect(
+      outgoingTransferRow.getByRole("button", {
+        name: /Lewati TRANSFER BI-FAST KE REKENING UJI/i,
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // IMP-04: Confirm 3 ready rows (meal, salary, debit transfer) -> Complete -> Undo back to review.
+    await reviewDialog.getByRole("button", { name: "Simpan 3 transaksi" }).click();
+    const completeDialog = page.getByRole("dialog", { name: /Ringkasan impor/i });
+    await expect(completeDialog).toContainText("Impor selesai disimpan ke BCA Mutasi");
+    await expect(completeDialog).toContainText("3 baris disimpan");
+
+    await completeDialog.getByRole("button", { name: /Batalkan impor \(Undo\)/i }).click();
+    await expect(reviewDialog).toBeVisible();
+    await expect(reviewDialog.getByText(/Impor dibatalkan/i)).toBeVisible();
+    await reviewDialog.getByRole("button", { name: /Tutup/i }).first().click();
+    await expect(reviewDialog).toBeHidden();
+
+    // IMP-05: Uploading the same CSV again surfaces duplicate recovery card.
+    await page.locator("[data-import-statement-trigger]").click();
+    const dupDialog = page.getByRole("dialog", { name: /Impor mutasi/i });
+    await dupDialog.locator('input[aria-label="Pilih berkas mutasi"]').setInputFiles({
+      name: "kejar-catatan-regression.csv",
+      mimeType: "text/csv",
+      buffer: csvBuffer,
+    });
+    await expect(dupDialog.getByRole("button", { name: "Buka batch sebelumnya" })).toBeVisible();
+    await dupDialog.getByRole("button", { name: "Buka batch sebelumnya" }).click();
+    await expect(reviewDialog).toBeVisible();
+    // Category edit from IMP-02 persisted across close & reopen.
+    const reopenedMealRow = reviewDialog.locator("li", { hasText: "PEMBELIAN MAKAN SIANG" });
+    await expect(reopenedMealRow).toContainText("Transportasi");
+
+    expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
+  });
+
+  test("Gmail auto-sync settings, wallet rules CRUD, PWA notifications sheet, manifest/SW, and deep-link guard", async ({
+    page,
+    request,
+  }) => {
+    const errors = trackConsoleErrors(page);
+
+    // GML-01: PWA manifest and service worker are served cleanly.
+    const manifestRes = await request.get("/manifest.webmanifest");
+    expect(manifestRes.status()).toBe(200);
+    const manifestJson = (await manifestRes.json()) as { name?: string; icons?: unknown[] };
+    expect(manifestJson.name).toBe("Financial Diary");
+    expect(Array.isArray(manifestJson.icons) && manifestJson.icons.length > 0).toBe(true);
+
+    const swRes = await request.get("/sw.js");
+    expect(swRes.status()).toBe(200);
+    expect(await swRes.text()).toContain("push");
+
+    // GML-02: Unauthenticated Gmail & notification API routes fail closed with 401.
+    expect((await request.get("/api/integrations/gmail")).status()).toBe(401);
+    expect((await request.get("/api/notifications/subscriptions")).status()).toBe(401);
+
+    await signUpOwner(page);
+    await createWallet(page, {
+      name: "BCA Gmail",
+      scope: "PERSONAL",
+      openingBalanceMinor: 1_000_000,
+    });
+
+    // GML-03: Profile displays automation summary rows and GmailSyncSheet wallet rule CRUD + validation.
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { name: "Catatan Otomatis & Notifikasi" })).toBeVisible();
+    await expect(page.getByText("Belum aktif")).toBeVisible();
+    await expect(page.getByText("Belum ada akun terhubung")).toBeVisible();
+    await expect(page.getByText("Belum ada aturan")).toBeVisible();
+
+    await page.getByRole("button", { name: "Kelola" }).click();
+    const gmailDialog = page.getByRole("dialog", { name: /Sinkronisasi Gmail \(0\/3\)/i });
+    await expect(gmailDialog).toBeVisible();
+    await expect(gmailDialog.getByText("Belum ada akun Gmail terhubung")).toBeVisible();
+    await expect(gmailDialog.getByRole("button", { name: "Hubungkan Gmail" })).toBeVisible();
+
+    await gmailDialog.getByRole("button", { name: "Tambah aturan" }).click();
+    // Negative: submit empty rule form.
+    await gmailDialog.getByRole("button", { name: "Simpan Aturan" }).click();
+    await expect(gmailDialog.getByRole("alert")).toBeVisible();
+
+    await gmailDialog.getByLabel(/Bank atau dompet digital/i).fill("BCA");
+    await gmailDialog.getByLabel(/4 digit terakhir rekening/i).fill("8821");
+    await gmailDialog.getByLabel(/Dompet tujuan/i).selectOption({ label: "BCA Gmail (Pribadi)" });
+    await gmailDialog.getByRole("button", { name: "Simpan Aturan" }).click();
+    await expect(gmailDialog.getByText("BCA (*8821)")).toBeVisible();
+    await expect(gmailDialog.getByText("BCA Gmail")).toBeVisible();
+
+    // Delete created rule and confirm empty state returns.
+    await gmailDialog.getByRole("button", { name: /Hapus aturan bca 8821/i }).click();
+    await expect(gmailDialog.getByText(/Belum ada aturan bank/i)).toBeVisible();
+
+    // GML-04: Cross-sheet navigation to NotificationSettingsSheet and guard on test push.
+    await gmailDialog.getByRole("button", { name: "Lihat Notifikasi" }).click();
+    const notifDialog = page.getByRole("dialog", { name: "Notifikasi HP" });
+    await expect(notifDialog).toBeVisible();
+    await expect(notifDialog.getByRole("switch", { name: /Nyalakan notifikasi di HP ini/i })).toBeVisible();
+    await expect(notifDialog.getByRole("switch", { name: /Kabar slip tercatat otomatis/i })).toBeDisabled();
+    await expect(notifDialog.getByRole("switch", { name: /Kabar slip perlu dicek/i })).toBeDisabled();
+
+    await notifDialog.getByRole("button", { name: "Kirim Uji Coba" }).click();
+    await expect(
+      notifDialog.getByText(/Nyalakan notifikasi di HP ini dulu sebelum mengirim uji coba/i),
+    ).toBeVisible();
+    await notifDialog.getByRole("button", { name: /Tutup notifikasi hp/i }).click();
+    await expect(notifDialog).toBeHidden();
+
+    // GML-05: Stale/missing ?gmailItem= deep link shows graceful notice and cleans URL.
+    await page.goto("/transactions?gmailItem=00000000-0000-4000-8000-000000000000");
+    await expect(page.getByText("Slip Gmail ini sudah tidak menunggu konfirmasi.")).toBeVisible();
+    await expect(page).not.toHaveURL(/gmailItem=/);
 
     expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
   });

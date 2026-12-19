@@ -46,6 +46,11 @@ export default async function globalSetup(): Promise<void> {
         "/api/goals",
         "/api/transactions?limit=5",
         "/api/institutions",
+        "/api/imports",
+        "/api/integrations/gmail",
+        "/api/integrations/gmail/items?status=NEEDS_REVIEW&limit=5",
+        "/api/notifications/subscriptions",
+        "/api/notifications/vapid-public-key",
       ]) {
         await context.get(path).catch(() => undefined);
       }
