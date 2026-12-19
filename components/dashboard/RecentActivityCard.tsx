@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { formatDateLabel } from "@/lib/dates";
 import type { TransactionDTO } from "@/types/api";
 import { categoryLabel, isTransferLeg } from "@/components/transactions/categories";
@@ -34,7 +35,14 @@ export function RecentActivityCard({ initialRows }: RecentActivityCardProps) {
 
       <div className="mt-4">
         {visibleRows.length === 0 ? (
-          <div className="rounded-2xl bg-surface-subtle p-6 text-center">
+          <div className="flex flex-col items-center rounded-2xl bg-surface-subtle p-6 text-center">
+            <FinnyMascot
+              angle="peeking"
+              mood="cheerful"
+              interactive
+              label="Sapa Finny"
+              className="mb-1 h-14 w-16"
+            />
             <p className="text-[15px] font-semibold text-ink">Belum ada aktivitas</p>
             <p className="mt-1 text-sm text-ink-2">
               Transaksi yang kamu catat akan muncul di sini.

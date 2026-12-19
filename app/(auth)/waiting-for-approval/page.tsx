@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Clock, Home as HomeIcon, Lock, RefreshCw } from "lucide-react";
+import { Ban, Clock, Lock, RefreshCw } from "lucide-react";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
+import { invalidateClientProfile } from "@/lib/client-profile";
 
 type MeResponse = {
   user: { id: string; email: string; displayName: string };
@@ -24,6 +26,7 @@ export default function WaitingForApprovalPage() {
     try {
       const res = await fetch("/api/auth/me");
       if (res.status === 401) {
+        invalidateClientProfile();
         router.push("/login");
         return;
       }
@@ -51,6 +54,7 @@ export default function WaitingForApprovalPage() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    invalidateClientProfile();
     router.push("/login");
   };
 
@@ -83,8 +87,14 @@ export default function WaitingForApprovalPage() {
       default:
         return (
           <>
-            <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-blue-tint text-blue">
-              <HomeIcon className="h-6 w-6" aria-hidden="true" />
+            <div className="mx-auto mb-4 flex justify-center">
+              <FinnyMascot
+                angle="threeQuarterRight"
+                mood="cheerful"
+                interactive
+                label="Sapa Finny"
+                className="h-28 w-28"
+              />
             </div>
             <h1 className="mb-4 text-2xl font-bold text-ink">
               {displayName ? `Tunggu sebentar, ${displayName}!` : "Tunggu sebentar!"}

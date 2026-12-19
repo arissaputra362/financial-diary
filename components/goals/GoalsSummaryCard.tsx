@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, Target } from "lucide-react";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
+import { AnimatedAmount } from "@/components/ui/AnimatedAmount";
 import { apiRequest } from "@/lib/api-client";
-import { formatIDR } from "@/lib/format";
 import type { GoalDTO, GoalListDTO } from "@/types/api";
 
 /**
@@ -36,6 +37,7 @@ export function GoalsSummaryCard() {
   }, []);
 
   const top = (goals ?? []).slice(0, 2);
+  const hasCompleted = (goals ?? []).some((goal) => goal.progressPercent >= 100);
 
   return (
     <section
@@ -59,6 +61,13 @@ export function GoalsSummaryCard() {
         Pelacak target menabung, terpisah dari saldo dompet.
       </p>
 
+      {hasCompleted ? (
+        <div className="mt-3 flex items-center gap-2 rounded-2xl bg-mint px-3 py-2">
+          <FinnyMascot angle="front" mood="celebrate" className="h-11 w-11 shrink-0" />
+          <p className="text-xs font-semibold text-green">Ada target yang sudah 100% tercapai.</p>
+        </div>
+      ) : null}
+
       {error ? (
         <p className="mt-4 rounded-2xl bg-surface-subtle px-4 py-3 text-sm text-ink-2">
           Target tabungan belum bisa dimuat.
@@ -70,14 +79,23 @@ export function GoalsSummaryCard() {
           aria-label="Memuat target tabungan"
         />
       ) : goals.length === 0 ? (
-        <div className="mt-4 rounded-2xl bg-surface-subtle px-4 py-4">
-          <p className="text-sm font-semibold text-ink">Belum ada target tabungan</p>
-          <Link
-            href="/goals"
-            className="mt-2 inline-flex min-h-11 items-center rounded-full bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
-          >
-            Buat target pertama
-          </Link>
+        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-surface-subtle px-4 py-4">
+          <FinnyMascot
+            angle="peeking"
+            mood="cheerful"
+            interactive
+            label="Sapa Finny"
+            className="h-14 w-16 shrink-0"
+          />
+          <div>
+            <p className="text-sm font-semibold text-ink">Belum ada target tabungan</p>
+            <Link
+              href="/goals"
+              className="mt-2 inline-flex min-h-11 items-center rounded-full bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-hover"
+            >
+              Buat target pertama
+            </Link>
+          </div>
         </div>
       ) : (
         <ul className="mt-4 space-y-3">
@@ -94,10 +112,10 @@ export function GoalsSummaryCard() {
                 role="img"
                 aria-label={`${goal.name} ${goal.progressPercent} persen`}
               >
-                <div className="h-full rounded-full bg-green" style={{ width: `${goal.progressPercent}%` }} />
+                <div className="h-full rounded-full bg-green transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]" style={{ width: `${goal.progressPercent}%` }} />
               </div>
               <p className="mt-1 text-xs text-ink-3">
-                {formatIDR(goal.savedAmountMinor)} dari {formatIDR(goal.targetAmountMinor)}
+                <AnimatedAmount amountMinor={goal.savedAmountMinor} /> dari <AnimatedAmount amountMinor={goal.targetAmountMinor} />
               </p>
             </li>
           ))}

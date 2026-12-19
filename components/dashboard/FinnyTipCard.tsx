@@ -54,7 +54,10 @@ function BudgetRow({ label, budget }: { label: string; budget: MonthlyBudgetDTO 
           className="mt-2 h-1.5 overflow-hidden rounded-full bg-bar-track"
         >
           <div
-            className={cn("h-full rounded-full", copy.bar)}
+            className={cn(
+              "h-full rounded-full transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+              copy.bar,
+            )}
             style={{ width: `${summary.percent}%` }}
           />
         </div>
@@ -74,7 +77,15 @@ export function FinnyTipCard({
   sharedBudget: MonthlyBudgetDTO;
   personalBudget: MonthlyBudgetDTO;
 }) {
-  const bothUnset = !summarize(sharedBudget).isSet && !summarize(personalBudget).isSet;
+  const sharedSummary = summarize(sharedBudget);
+  const personalSummary = summarize(personalBudget);
+  const bothUnset = !sharedSummary.isSet && !personalSummary.isSet;
+  const needsAttention =
+    sharedSummary.state === "warning" ||
+    sharedSummary.state === "over" ||
+    personalSummary.state === "warning" ||
+    personalSummary.state === "over";
+  const mascotMood = needsAttention ? "mindful" : "cheerful";
 
   return (
     <section
@@ -92,8 +103,14 @@ export function FinnyTipCard({
             Status budget
           </h2>
         </div>
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-card/60">
-          <FinnyMascot className="h-14 w-14" />
+        <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl bg-card/60">
+          <FinnyMascot
+            angle="threeQuarterLeft"
+            mood={mascotMood}
+            interactive
+            label="Sapa Finny"
+            className="h-16 w-16"
+          />
         </div>
       </div>
 

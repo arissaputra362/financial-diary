@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Clock, Copy, Crown, KeyRound, Link as LinkIcon, Pencil, ShieldCheck, UserPlus, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
+import { MotionSheet } from "@/components/ui/MotionSheet";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateLabel } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
@@ -59,13 +60,10 @@ export default function FamilyView({
   const [householdError, setHouseholdError] = useState("");
   const [householdNotice, setHouseholdNotice] = useState("");
   const [memberToRevoke, setMemberToRevoke] = useState<Member | null>(null);
-  const editDialogRef = useRef<HTMLDivElement>(null);
   const [sharedOverview, setSharedOverview] = useState<DashboardDTO | null>(null);
   const [overviewError, setOverviewError] = useState(false);
 
   const isOwner = me?.role === "OWNER";
-
-  useDialogFocusTrap(editOpen, editDialogRef, () => setEditOpen(false));
 
   useEffect(() => {
     let active = true;
@@ -379,21 +377,17 @@ export default function FamilyView({
           </div>
         </Card>
 
-        {editOpen ? (
-          <div
-            className="fixed inset-0 z-[70] flex items-end justify-center bg-scrim/40 p-0 sm:items-center sm:p-4"
-            role="presentation"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setEditOpen(false);
-            }}
-          >
-            <div
-              ref={editDialogRef}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="edit-household-title"
-              className="w-full rounded-t-3xl border border-card-border bg-card p-5 shadow-2xl sm:max-w-md sm:rounded-3xl sm:p-6"
-            >
+        <MotionSheet
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          dirty={householdDraft !== (initialMe.household?.name ?? "")}
+          busy={savingHousehold}
+          ariaLabelledBy="edit-household-title"
+          zIndexClassName="z-[70]"
+          panelClassName="sm:max-w-md"
+        >
+          {({ requestClose }) => (
+            <>
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 id="edit-household-title" className="text-lg font-semibold text-ink">
@@ -403,7 +397,7 @@ export default function FamilyView({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setEditOpen(false)}
+                  onClick={requestClose}
                   aria-label="Tutup"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-subtle"
                 >
@@ -425,7 +419,7 @@ export default function FamilyView({
                 />
                 {householdError ? <p role="alert" className="text-sm text-danger">{householdError}</p> : null}
                 <div className="flex justify-end gap-2 pt-1">
-                  <Button variant="secondary" onClick={() => setEditOpen(false)} disabled={savingHousehold}>
+                  <Button variant="secondary" onClick={requestClose} disabled={savingHousehold}>
                     Batal
                   </Button>
                   <Button type="submit" isLoading={savingHousehold} loadingLabel="Menyimpan">
@@ -433,9 +427,9 @@ export default function FamilyView({
                   </Button>
                 </div>
               </form>
-            </div>
-          </div>
-        ) : null}
+            </>
+          )}
+        </MotionSheet>
         <ConfirmActionDialog
           open={memberToRevoke !== null}
           title="Hapus akses anggota?"
@@ -586,9 +580,16 @@ function SharedFinanceOverview({
               {sharedRows.map((row) => <SharedActivityRow key={row.id} row={row} />)}
             </ul>
           ) : (
-            <p className="mt-3 rounded-2xl bg-surface-subtle p-4 text-center text-sm text-ink-2">
-              Belum ada aktivitas bersama.
-            </p>
+            <div className="mt-3 flex flex-col items-center rounded-2xl bg-surface-subtle p-4 text-center">
+              <FinnyMascot
+                angle="peeking"
+                mood="cheerful"
+                interactive
+                label="Sapa Finny"
+                className="mb-1 h-12 w-14"
+              />
+              <p className="text-sm text-ink-2">Belum ada aktivitas bersama.</p>
+            </div>
           )}
         </div>
       </div>

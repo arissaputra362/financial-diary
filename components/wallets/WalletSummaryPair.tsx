@@ -1,6 +1,7 @@
 "use client";
 
 import { Archive, Plus, Wallet } from "lucide-react";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import Link from "next/link";
 import type { WalletCardDTO } from "@/types/api";
 import { WalletCard } from "./WalletCard";
@@ -100,7 +101,14 @@ export function WalletSummaryPair({
       </div>
 
       {wallets.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-card-border bg-card p-6 text-center">
+        <div className="flex flex-col items-center rounded-2xl border border-dashed border-card-border bg-card p-6 text-center">
+          <FinnyMascot
+            angle="peeking"
+            mood="cheerful"
+            interactive
+            label="Sapa Finny"
+            className="mb-1 h-14 w-16"
+          />
           <p className="text-[15px] font-semibold text-ink">Belum ada dompet.</p>
           <p className="mt-1 text-sm text-ink-2">Simpan uang ke tempat yang tepat.</p>
           <button
