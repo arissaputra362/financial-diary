@@ -500,8 +500,8 @@ function SharedFinanceOverview({
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="rounded-feature border border-card-border bg-card p-4 shadow-bento sm:p-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+        <div className="min-w-0 rounded-feature border border-card-border bg-card p-4 shadow-bento sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-semibold text-ink">Pengeluaran bersama</h3>
@@ -568,7 +568,7 @@ function SharedFinanceOverview({
           )}
         </div>
 
-        <div className="rounded-feature border border-card-border bg-card p-4 shadow-bento sm:p-5">
+        <div className="min-w-0 rounded-feature border border-card-border bg-card p-4 shadow-bento sm:p-5">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-base font-semibold text-ink">Aktivitas keluarga</h3>
             <Link href="/transactions" className="text-xs font-semibold text-green hover:text-green-hover">
