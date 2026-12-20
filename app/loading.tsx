@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { FinnyMascot } from "@/components/brand/FinnyMascot";
 
-/** Global loading fallback: a neutral card grid, no fake numbers. */
 export default function Loading() {
   const [timedOut, setTimedOut] = useState(false);
 
@@ -33,15 +32,25 @@ export default function Loading() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 md:pt-24">
-      <span className="sr-only" role="status">
-        Sedang memuat halaman
-      </span>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <Skeleton className="h-56 lg:col-span-7" />
-        <Skeleton className="h-56 lg:col-span-5" />
-        <Skeleton className="h-40 lg:col-span-12" />
+    <main className="flex min-h-[70vh] w-full flex-1 flex-col items-center justify-center px-4 pb-24 pt-6">
+      <div className="flex flex-col items-center gap-3 text-center" role="status" aria-live="polite">
+        <div className="finny-loading h-28 w-28">
+          <FinnyMascot angle="front" mood="cheerful" className="h-full w-full" />
+        </div>
+        <p className="text-base font-bold tracking-tight text-green">Financial Diary</p>
+        <div className="flex items-center gap-1.5" aria-hidden="true">
+          <span className="finny-loading-dot h-2 w-2 rounded-full bg-brand-green" />
+          <span
+            className="finny-loading-dot h-2 w-2 rounded-full bg-brand-green"
+            style={{ animationDelay: "160ms" }}
+          />
+          <span
+            className="finny-loading-dot h-2 w-2 rounded-full bg-brand-green"
+            style={{ animationDelay: "320ms" }}
+          />
+        </div>
+        <p className="text-xs font-medium text-ink-3">Menyiapkan catatanmu...</p>
       </div>
-    </div>
+    </main>
   );
 }

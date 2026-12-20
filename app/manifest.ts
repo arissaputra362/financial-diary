@@ -9,8 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     // Native PWA splash screens use one manifest color. Match the light canvas;
     // browser chrome follows the media-aware theme-color metadata in layout.tsx.
-    background_color: "#F1F5FA",
-    theme_color: "#F1F5FA",
+    background_color: "#F7F9F7",
+    theme_color: "#F7F9F7",
     lang: "id",
     icons: [
       {

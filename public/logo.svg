@@ -1,10 +1,82 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <title>FinDiary</title>
-  <rect width="512" height="512" rx="112" fill="#16764F"/>
-  <path d="M256 392V250" stroke="#E3F3EA" stroke-width="28" stroke-linecap="round"/>
-  <path d="M254 272C254 202 212 160 142 154C142 236 188 280 254 272Z" fill="#A8E784"/>
-  <path d="M258 318C258 256 298 218 364 212C364 286 322 326 258 318Z" fill="#E3F3EA"/>
-  <circle cx="368" cy="366" r="34" fill="#FBBF24"/>
-  <circle cx="368" cy="366" r="24" stroke="#D97706" stroke-width="3" opacity="0.65"/>
-  <path d="M358 371C362 376 374 376 378 371" stroke="#7C4A03" stroke-width="5" stroke-linecap="round"/>
+<svg width="512" height="512" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Financial Diary</title>
+  <defs>
+    <linearGradient id="bg-mint" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F2FAF4"/>
+      <stop offset="100%" stop-color="#D7EFE0"/>
+    </linearGradient>
+    <radialGradient id="finny-hood" cx="36%" cy="26%" r="74%">
+      <stop offset="0%" stop-color="#CFE8CD"/>
+      <stop offset="48%" stop-color="#98C39B"/>
+      <stop offset="100%" stop-color="#65946D"/>
+    </radialGradient>
+    <linearGradient id="finny-hood-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5B8762"/>
+      <stop offset="100%" stop-color="#7EA983"/>
+    </linearGradient>
+    <radialGradient id="finny-face" cx="46%" cy="34%" r="68%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="65%" stop-color="#FAF0D4"/>
+      <stop offset="100%" stop-color="#EADAB1"/>
+    </radialGradient>
+    <linearGradient id="finny-leaf-l" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#94EE82"/>
+      <stop offset="100%" stop-color="#289456"/>
+    </linearGradient>
+    <linearGradient id="finny-leaf-r" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#7CE36E"/>
+      <stop offset="100%" stop-color="#1D7E47"/>
+    </linearGradient>
+    <linearGradient id="finny-tunic" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3BA170"/>
+      <stop offset="100%" stop-color="#1C6843"/>
+    </linearGradient>
+    <linearGradient id="finny-coin-rim" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFE478"/>
+      <stop offset="55%" stop-color="#F3A923"/>
+      <stop offset="100%" stop-color="#C66F0B"/>
+    </linearGradient>
+    <radialGradient id="finny-coin-face" cx="38%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#FFF5B2"/>
+      <stop offset="100%" stop-color="#F2AE24"/>
+    </radialGradient>
+    <clipPath id="icon-clip">
+      <rect width="200" height="200" rx="44"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#icon-clip)">
+    <rect width="200" height="200" rx="44" fill="url(#bg-mint)"/>
+    <rect x="3" y="3" width="194" height="194" rx="41" stroke="#B7DEC5" stroke-width="3" fill="none"/>
+    <g stroke="#F0AE1E" stroke-width="5" stroke-linecap="round">
+      <line x1="22" y1="96" x2="11" y2="89"/>
+      <line x1="19" y1="113" x2="7" y2="113"/>
+      <line x1="178" y1="96" x2="189" y2="89"/>
+      <line x1="181" y1="113" x2="193" y2="113"/>
+    </g>
+    <path d="M100 60 Q99 44 101 34" stroke="#1E6B45" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M99 46 C69 46, 47 28, 52 8 C80 7, 98 22, 99 46 Z" fill="url(#finny-leaf-l)"/>
+    <path d="M94 42 Q75 27 61 16" stroke="#165B36" stroke-width="2.5" stroke-linecap="round" fill="none" opacity="0.6"/>
+    <path d="M101 46 C107 14, 135 0, 165 9 C159 38, 134 54, 101 46 Z" fill="url(#finny-leaf-r)"/>
+    <path d="M107 42 Q130 25 153 15" stroke="#145331" stroke-width="2.6" stroke-linecap="round" fill="none" opacity="0.6"/>
+    <path d="M46 164 C46 188, 66 202, 100 202 C134 202, 154 188, 154 164 Z" fill="url(#finny-tunic)"/>
+    <path d="M100 52 C46 52, 22 83, 22 124 C22 164, 51 186, 100 186 C149 186, 178 164, 178 124 C178 83, 154 52, 100 52 Z" fill="url(#finny-hood)"/>
+    <path d="M52 72 C70 59, 97 56, 126 59" stroke="#EAF7EC" stroke-width="3.4" stroke-linecap="round" fill="none" opacity="0.65"/>
+    <path d="M100 72 C61 72, 40 94, 40 126 C40 156, 63 174, 100 174 C137 174, 160 156, 160 126 C160 94, 139 72, 100 72 Z" fill="url(#finny-hood-rim)"/>
+    <path d="M100 75 C64 75, 43 96, 43 127 C43 155, 65 171, 100 171 C135 171, 157 155, 157 127 C157 96, 136 75, 100 75 Z" fill="url(#finny-face)"/>
+    <path d="M68 99 Q75 92 82 99" stroke="#C5AF82" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+    <path d="M118 99 Q125 92 132 99" stroke="#C5AF82" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+    <ellipse cx="62" cy="135" rx="12" ry="6.8" fill="#F4A398" opacity="0.68"/>
+    <ellipse cx="138" cy="135" rx="12" ry="6.8" fill="#F4A398" opacity="0.68"/>
+    <ellipse cx="75" cy="120" rx="7.8" ry="10.2" fill="#182A22"/>
+    <circle cx="72.8" cy="115.6" r="3" fill="#FFFFFF"/>
+    <circle cx="77.4" cy="124" r="1.3" fill="#FFFFFF" opacity="0.85"/>
+    <ellipse cx="125" cy="120" rx="7.8" ry="10.2" fill="#182A22"/>
+    <circle cx="122.8" cy="115.6" r="3" fill="#FFFFFF"/>
+    <circle cx="127.4" cy="124" r="1.3" fill="#FFFFFF" opacity="0.85"/>
+    <path d="M88 134 C88 150, 112 150, 112 134 Z" fill="#21352C"/>
+    <path d="M92 141.5 Q100 149 108 141.5 Q100 137.5 92 141.5 Z" fill="#EB7D73"/>
+    <circle cx="148" cy="168" r="22" fill="url(#finny-coin-rim)" stroke="#C9730E" stroke-width="2"/>
+    <circle cx="148" cy="168" r="16.5" fill="url(#finny-coin-face)"/>
+    <text x="148" y="173.5" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="14.5" font-weight="800" fill="#7D4305">Rp</text>
+  </g>
 </svg>
