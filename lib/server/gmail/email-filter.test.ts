@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  detectCashWithdrawal,
   evaluateSlipCandidate,
   isKnownInstitutionDomain,
   normalizeInstitutionKey,
@@ -86,5 +87,26 @@ describe("evaluateSlipCandidate", () => {
     expect(normalizeInstitutionKey("BCA Pribadi")).toBe("bca");
     expect(normalizeInstitutionKey("GoPay")).toBe("gopay");
     expect(normalizeInstitutionKey("Bank Syariah Indonesia")).toBe("bsi");
+  });
+});
+
+describe("detectCashWithdrawal", () => {
+  it.each([
+    "BCA - Tarik Tunai Berhasil",
+    "Tarikan ATM sebesar Rp500.000",
+    "Penarikan tunai berhasil",
+    "Cash Withdrawal IDR 500,000",
+    "ATM Withdrawal successful",
+  ])("detects %s", (text) => {
+    expect(detectCashWithdrawal(text)).toBe(true);
+  });
+
+  it.each([
+    "Bukti Transfer BCA Rp50.000",
+    "Pembayaran berhasil di Kopi Kenangan",
+    "Pembayaran QRIS berhasil",
+    "Transaksi debit kartu",
+  ])("does not flag %s", (text) => {
+    expect(detectCashWithdrawal(text)).toBe(false);
   });
 });

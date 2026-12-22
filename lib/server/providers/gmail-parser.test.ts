@@ -67,6 +67,16 @@ describe("validateGmailExtraction", () => {
     expect(validateGmailExtraction(VALID_EXTRACTION)).not.toBeNull();
   });
 
+  it("accepts isCashWithdrawal as optional boolean", () => {
+    expect(validateGmailExtraction({ ...VALID_EXTRACTION, isCashWithdrawal: true })).toMatchObject({
+      isCashWithdrawal: true,
+    });
+    expect(validateGmailExtraction({ ...VALID_EXTRACTION, isCashWithdrawal: false })).toMatchObject({
+      isCashWithdrawal: false,
+    });
+    expect(validateGmailExtraction({ ...VALID_EXTRACTION, isCashWithdrawal: "yes" })).toBeNull();
+  });
+
   it("accepts a non-slip with minimal fields", () => {
     const result = validateGmailExtraction({ isFinancialSlip: false, confidence: 0.9 });
     expect(result).toMatchObject({ isFinancialSlip: false, confidence: 0.9 });
@@ -96,6 +106,25 @@ describe("Gemini Gmail parser provider", () => {
       if (ORIGINAL_ENV[key] === undefined) delete process.env[key];
       else process.env[key] = ORIGINAL_ENV[key];
     }
+  });
+
+  it("asks Gemini for isCashWithdrawal and documents cash withdrawal rules", async () => {
+    process.env.GEMINI_API_KEY = "test-key";
+    process.env.GEMINI_MODEL = "gemini-primary";
+    process.env.GEMINI_MODEL_FALLBACKS = "gemini-fallback";
+    queue(JSON.stringify({ ...VALID_EXTRACTION, isCashWithdrawal: true }));
+
+    const result = await createGeminiGmailParserProvider().parse(INPUT);
+
+    expect(result).toMatchObject({ ok: true, extraction: { isCashWithdrawal: true } });
+    const request = generateContent.mock.calls[0]?.[0] as {
+      contents: Array<{ parts: Array<{ text?: string }> }>;
+      config: { responseSchema: { properties: Record<string, unknown> } };
+    };
+    expect(request.config.responseSchema.properties).toHaveProperty("isCashWithdrawal");
+    const prompt = request.contents[0]?.parts[0]?.text ?? "";
+    expect(prompt).toContain("tarik tunai");
+    expect(prompt).toContain("isCashWithdrawal");
   });
 
   it("returns the validated extraction from the primary model", async () => {

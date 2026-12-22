@@ -152,6 +152,7 @@ export const gmailParseExtractionSchema = z
       .nullable()
       .optional(),
     merchant: z.string().trim().max(120).nullable().optional(),
+    isCashWithdrawal: z.boolean().nullable().optional(),
     confidence: z.number().min(0).max(1),
     notes: z.string().trim().max(300).nullable().optional(),
   })

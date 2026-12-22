@@ -702,6 +702,7 @@ export type GmailExtractedDTO = {
   sourceInstitution: string | null;
   accountLast4: string | null;
   merchant: string | null;
+  isCashWithdrawal?: boolean;
   confidence: number;
   notes: string | null;
 };

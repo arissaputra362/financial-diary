@@ -186,6 +186,14 @@ export function detectBlacklistReason(text: string): string | null {
   return null;
 }
 
+const CASH_WITHDRAWAL_PATTERN =
+  /\b(?:tarik\s+tunai|tarikan\s+atm|penarikan\s+tunai|cash\s+withdrawal|atm\s+withdrawal)\b/i;
+
+/** True when the slip text describes a cash withdrawal / ATM withdrawal. */
+export function detectCashWithdrawal(text: string): boolean {
+  return CASH_WITHDRAWAL_PATTERN.test(text.replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/g, " "));
+}
+
 /** True only when the sender domain belongs to the curated bank/e-wallet catalog. */
 export function isKnownInstitutionDomain(domain: string | null): boolean {
   if (!domain) return false;
