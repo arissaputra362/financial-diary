@@ -688,6 +688,49 @@ describe("GmailSyncService cash withdrawal handling", () => {
     });
   });
 
+  it("detects cash withdrawal text that only appears in a PDF attachment", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    extractPdfTextMock.mockResolvedValueOnce("Tarik Tunai Berhasil Rp50.000 di ATM BCA");
+    (ctx.gmailApi.getMessage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...rawMessage(),
+      from: "BCA <notifikasi@bca.co.id>",
+      subject: "Notifikasi Transaksi BCA",
+      snippet: "Transaksi berhasil Rp50.000",
+      bodyText: "Transaksi berhasil Rp50.000",
+      attachments: [
+        {
+          attachmentId: "att-pdf-cash",
+          mimeType: "application/pdf",
+          filename: "slip.pdf",
+          sizeBytes: 1_024,
+        },
+      ],
+    });
+    (ctx.gmailApi.getAttachment as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Uint8Array([1, 2, 3]),
+    );
+    ctx.parse.mockResolvedValue({
+      ok: true,
+      model: "fake-model",
+      extraction: extraction({ type: "MONEY_OUT", category: "food", confidence: 0.95 }),
+    } as never);
+
+    const result = await ctx.service.syncFromWebhook("aris@gmail.com", "200");
+
+    expect(result).toMatchObject({ autoSaved: 0, needsReview: 1 });
+    expect(ctx.store.transactions).toHaveLength(0);
+    expect(ctx.store.gmailSyncItems[0]?.extractedJson).toMatchObject({
+      type: "MONEY_OUT",
+      category: "food",
+      isCashWithdrawal: true,
+    });
+  });
+
   it("allows confirming a cash withdrawal as a TRANSFER from the bank wallet to the cash wallet", async () => {
     const ctx = setup();
     seedWallet(ctx.store, {

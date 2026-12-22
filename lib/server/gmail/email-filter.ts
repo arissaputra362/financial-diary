@@ -212,6 +212,8 @@ const TRANSACTION_KEYWORDS = [
   "struk elektronik",
   "invoice",
   "notifikasi transaksi",
+  "tarik tunai",
+  "tarikan atm",
   "transaksi debit",
   "transaksi kredit",
   "debit sebesar",

@@ -86,6 +86,16 @@ export function GmailConfirmSheet({
   );
   const initialPhysicalWalletId =
     isCashWithdrawal && physicalWalletMatches.length === 1 ? physicalWalletMatches[0]!.id : "";
+  const defaultFromWalletId = isCashWithdrawal
+    ? initialWalletId
+    : slipDirection === "MONEY_OUT"
+      ? initialWalletId
+      : "";
+  const defaultToWalletId = isCashWithdrawal
+    ? initialPhysicalWalletId
+    : slipDirection === "MONEY_IN"
+      ? initialWalletId
+      : "";
 
   const [type, setType] = useState<TransactionType>(initialType);
   const [amountDigits, setAmountDigits] = useState(
@@ -98,21 +108,12 @@ export function GmailConfirmSheet({
   const [category, setCategory] = useState(initialCategory);
   const [occurredAt, setOccurredAt] = useState(extracted?.occurredAt ?? todayJakarta());
   const [merchant, setMerchant] = useState(extracted?.merchant ?? "");
-  const [walletId, setWalletId] = useState(initialWalletId);
-  const [fromWalletId, setFromWalletId] = useState(
-    isCashWithdrawal
-      ? initialWalletId
-      : slipDirection === "MONEY_OUT"
-        ? initialWalletId
-        : "",
-  );
-  const [toWalletId, setToWalletId] = useState(
-    isCashWithdrawal
-      ? initialPhysicalWalletId
-      : slipDirection === "MONEY_IN"
-        ? initialWalletId
-        : "",
-  );
+  const [walletIdOverride, setWalletIdOverride] = useState<string | null>(null);
+  const [fromWalletIdOverride, setFromWalletIdOverride] = useState<string | null>(null);
+  const [toWalletIdOverride, setToWalletIdOverride] = useState<string | null>(null);
+  const walletId = walletIdOverride ?? initialWalletId;
+  const fromWalletId = fromWalletIdOverride ?? defaultFromWalletId;
+  const toWalletId = toWalletIdOverride ?? defaultToWalletId;
   const [rememberRule, setRememberRule] = useState(
     Boolean(item.detectedInstitutionKey || extracted?.sourceInstitution),
   );
@@ -140,10 +141,10 @@ export function GmailConfirmSheet({
   const changeType = (next: TransactionType) => {
     setType(next);
     if (next === "TRANSFER") {
-      if (slipDirection === "MONEY_IN") {
-        setToWalletId((current) => current || walletId);
-      } else {
-        setFromWalletId((current) => current || walletId);
+      if (slipDirection === "MONEY_IN" && !isCashWithdrawal) {
+        if (!toWalletId && walletId) setToWalletIdOverride(walletId);
+      } else if (!fromWalletId && walletId) {
+        setFromWalletIdOverride(walletId);
       }
     } else {
       const directionWallet = isCashWithdrawal
@@ -151,7 +152,8 @@ export function GmailConfirmSheet({
         : slipDirection === "MONEY_IN"
           ? toWalletId
           : fromWalletId;
-      setWalletId((current) => current || directionWallet || fromWalletId || toWalletId);
+      const candidate = walletId || directionWallet || fromWalletId || toWalletId;
+      if (candidate) setWalletIdOverride(candidate);
       setCategory((current) => (categoriesForType(next).includes(current) ? current : "other"));
     }
     setFieldErrors((current) => {
@@ -293,15 +295,15 @@ export function GmailConfirmSheet({
       : walletId;
   const selectQuickWallet = (id: string) => {
     if (type === "TRANSFER") {
-      if (slipDirection === "MONEY_IN") {
-        setToWalletId(id);
-        setFromWalletId((current) => (current === id ? "" : current));
+      if (slipDirection === "MONEY_IN" && !isCashWithdrawal) {
+        setToWalletIdOverride(id);
+        if (fromWalletId === id) setFromWalletIdOverride("");
       } else {
-        setFromWalletId(id);
-        setToWalletId((current) => (current === id ? "" : current));
+        setFromWalletIdOverride(id);
+        if (toWalletId === id) setToWalletIdOverride("");
       }
     } else {
-      setWalletId(id);
+      setWalletIdOverride(id);
     }
     setFieldErrors((current) => {
       const nextErrors = { ...current };
@@ -498,7 +500,7 @@ export function GmailConfirmSheet({
                 label="Dompet asal"
                 value={fromWalletId}
                 onChange={(event) => {
-                  setFromWalletId(event.target.value);
+                  setFromWalletIdOverride(event.target.value);
                   setFieldErrors((current) => {
                     const nextErrors = { ...current };
                     delete nextErrors.fromWalletId;
@@ -515,7 +517,7 @@ export function GmailConfirmSheet({
                 label="Dompet tujuan"
                 value={toWalletId}
                 onChange={(event) => {
-                  setToWalletId(event.target.value);
+                  setToWalletIdOverride(event.target.value);
                   setFieldErrors((current) => {
                     const nextErrors = { ...current };
                     delete nextErrors.toWalletId;
@@ -536,7 +538,7 @@ export function GmailConfirmSheet({
               label="Dompet tujuan"
               value={walletId}
               onChange={(event) => {
-                setWalletId(event.target.value);
+                setWalletIdOverride(event.target.value);
                 setFieldErrors((current) => {
                   const nextErrors = { ...current };
                   delete nextErrors.walletId;

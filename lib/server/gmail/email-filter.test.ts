@@ -72,6 +72,17 @@ describe("evaluateSlipCandidate", () => {
     expect(isKnownInstitutionDomain(null)).toBe(false);
   });
 
+  it("accepts cash withdrawal emails from banks outside the known catalog", () => {
+    const result = evaluateSlipCandidate({
+      sender: "notifikasi@bank-lain.example",
+      subject: "Tarik Tunai Berhasil",
+      snippet: "Penarikan tunai Rp500.000 berhasil",
+    });
+    expect(result.isCandidate).toBe(true);
+    expect(result.reason).toBe("TRANSACTION_KEYWORD");
+    expect(result.guessedInstitutionKey).toBeNull();
+  });
+
   it("rejects unrelated email without bank or transaction keywords", () => {
     const result = evaluateSlipCandidate({
       sender: "teman@example.com",

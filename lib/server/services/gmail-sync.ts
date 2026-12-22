@@ -321,7 +321,12 @@ export class GmailSyncService {
     const isCashWithdrawal =
       Boolean(extraction.isCashWithdrawal) ||
       detectCashWithdrawal(
-        [message.subject, message.bodyText || message.snippet, extraction.merchant ?? ""].join("\n"),
+        [
+          message.subject,
+          message.bodyText || message.snippet,
+          extraction.merchant ?? "",
+          attachmentContent.pdfText ?? "",
+        ].join("\n"),
       );
     let type = extraction.type!;
     let category = extraction.category!;
