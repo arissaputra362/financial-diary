@@ -64,6 +64,9 @@ describe("buildIntelligence", () => {
       surplusMinor: 7_000_000,
     });
     expect(result.safety.historyComplete).toBe(true);
+    expect(result.safety.basisSource).toBe("history_3m");
+    expect(result.safety.basisMonths).toBe(3);
+    expect(result.safety.baselineExpenseMinor).toBe(5_000_000);
     expect(result.safety.avg3mExpenseMinor).toBe(5_000_000);
     expect(result.safety.runwayMonths).toBe(6);
     expect(result.safety.emergency).toMatchObject({
@@ -79,6 +82,9 @@ describe("buildIntelligence", () => {
       avgIncomeMinor: 10_000_000,
       avgExpenseMinor: 5_000_000,
       minSurplusMinor: 5_000_000,
+      basisSource: "history_3m",
+      basisMonths: 3,
+      baselineExpenseMinor: 5_000_000,
     });
   });
 
@@ -90,21 +96,31 @@ describe("buildIntelligence", () => {
     expect(result.safety.emergency.surplusMinor).toBe(15_000_000);
   });
 
-  it("reports unavailable instead of zero when one history month has no data", () => {
+  it("estimates from the available months when one history month has no data", () => {
     const incomplete = historyRows(10_000_000, 5_000_000).filter((row) => row.month !== "2026-10");
     const result = build({ historyCategories: incomplete });
 
     expect(result.safety.historyComplete).toBe(false);
+    expect(result.safety.basisSource).toBe("history_partial");
+    expect(result.safety.basisMonths).toBe(2);
+    expect(result.safety.baselineExpenseMinor).toBe(5_000_000);
     expect(result.safety.avg3mExpenseMinor).toBeNull();
-    expect(result.safety.runwayMonths).toBeNull();
+    expect(result.safety.runwayMonths).toBe(6);
     expect(result.safety.emergency).toMatchObject({
-      available: false,
-      targetMinor: null,
-      coveragePercent: null,
-      gapMinor: null,
+      available: true,
+      targetMinor: 30_000_000,
+      coveragePercent: 100,
+      gapMinor: 0,
     });
-    expect(result.installment.available).toBe(false);
-    expect(result.installment.avgIncomeMinor).toBeNull();
+    expect(result.installment).toMatchObject({
+      available: true,
+      avgIncomeMinor: 10_000_000,
+      avgExpenseMinor: 5_000_000,
+      minSurplusMinor: 5_000_000,
+      basisSource: "history_partial",
+      basisMonths: 2,
+      baselineExpenseMinor: 5_000_000,
+    });
     expect(result.history.find((month) => month.month === "2026-10")?.hasData).toBe(false);
   });
 
@@ -242,6 +258,160 @@ describe("buildIntelligence", () => {
   });
 });
 
+function rowsFor(months: string[], income: number, expense: number) {
+  return months.flatMap((month) => [
+    { month, type: "MONEY_IN" as const, category: "income", amountMinor: income, count: 1 },
+    { month, type: "MONEY_OUT" as const, category: "food", amountMinor: expense, count: 1 },
+  ]);
+}
+
+describe("progressive estimation basis", () => {
+  it("returns none when there is no history and no current-period expense", () => {
+    const result = build({
+      historyCategories: [],
+      currentCategories: [],
+      moneyInMinor: 0,
+      moneyOutMinor: 0,
+    });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "none",
+      basisMonths: 0,
+      baselineExpenseMinor: null,
+      runwayMonths: null,
+      historyComplete: false,
+      emergency: { available: false, targetMinor: null },
+    });
+    expect(result.installment).toMatchObject({
+      available: false,
+      basisSource: "none",
+      basisMonths: 0,
+      baselineExpenseMinor: null,
+      avgIncomeMinor: null,
+      avgExpenseMinor: null,
+      minSurplusMinor: null,
+    });
+  });
+
+  it("estimates from the current period pace when history is empty", () => {
+    const result = build({ historyCategories: [] });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "current_period",
+      basisMonths: 1,
+      baselineExpenseMinor: 9_300_000,
+      avg3mExpenseMinor: null,
+      avg3mIncomeMinor: null,
+      runwayMonths: 3.2,
+      historyComplete: false,
+      emergency: {
+        available: true,
+        targetMinor: 55_800_000,
+        coveragePercent: 54,
+        gapMinor: 25_800_000,
+      },
+    });
+    expect(result.installment).toMatchObject({
+      available: true,
+      basisSource: "current_period",
+      basisMonths: 1,
+      baselineExpenseMinor: 9_300_000,
+      avgIncomeMinor: 12_000_000,
+      avgExpenseMinor: 9_300_000,
+      minSurplusMinor: 2_700_000,
+    });
+  });
+
+  it("keeps installment unavailable from the current period when there is no income", () => {
+    const result = build({
+      historyCategories: [],
+      moneyInMinor: 0,
+      moneyOutMinor: 6_000_000,
+    });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "current_period",
+      basisMonths: 1,
+      baselineExpenseMinor: 9_300_000,
+      runwayMonths: 3.2,
+    });
+    expect(result.safety.emergency.available).toBe(true);
+    expect(result.installment).toMatchObject({
+      available: false,
+      basisSource: "none",
+      basisMonths: 0,
+      baselineExpenseMinor: null,
+      avgIncomeMinor: null,
+    });
+  });
+
+  it("uses one available history month as a partial estimate", () => {
+    const result = build({
+      historyCategories: rowsFor(["2026-11"], 10_000_000, 5_000_000),
+    });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "history_partial",
+      basisMonths: 1,
+      baselineExpenseMinor: 5_000_000,
+      avg3mExpenseMinor: null,
+      runwayMonths: 6,
+      emergency: { available: true, targetMinor: 30_000_000 },
+    });
+    expect(result.installment).toMatchObject({
+      available: true,
+      basisSource: "history_partial",
+      basisMonths: 1,
+      baselineExpenseMinor: 5_000_000,
+      avgIncomeMinor: 10_000_000,
+      avgExpenseMinor: 5_000_000,
+      minSurplusMinor: 5_000_000,
+    });
+  });
+
+  it("averages two available history months as a partial estimate", () => {
+    const result = build({
+      historyCategories: [
+        ...rowsFor(["2026-09"], 10_000_000, 4_000_000),
+        ...rowsFor(["2026-11"], 12_000_000, 6_000_000),
+      ],
+    });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "history_partial",
+      basisMonths: 2,
+      baselineExpenseMinor: 5_000_000,
+      avg3mExpenseMinor: null,
+      runwayMonths: 6,
+      emergency: { available: true, targetMinor: 30_000_000 },
+    });
+    expect(result.installment).toMatchObject({
+      available: true,
+      basisSource: "history_partial",
+      basisMonths: 2,
+      baselineExpenseMinor: 5_000_000,
+      avgIncomeMinor: 11_000_000,
+      avgExpenseMinor: 5_000_000,
+      minSurplusMinor: 6_000_000,
+    });
+  });
+
+  it("uses the current period expense fallback for a closed period without history", () => {
+    const result = build({
+      historyCategories: [],
+      period: period("2026-11-01", "2026-11-30"),
+      today: "2026-12-20",
+    });
+
+    expect(result.safety).toMatchObject({
+      basisSource: "current_period",
+      basisMonths: 1,
+      baselineExpenseMinor: 6_000_000,
+      runwayMonths: 5,
+    });
+  });
+});
+
 describe("mergeIntelligence", () => {
   it("adds both scopes and recomputes ratios from merged totals", () => {
     const shared = build();
@@ -325,6 +495,53 @@ describe("mergeIntelligence", () => {
     expect(merged.expenses.historyComplete).toBe(true);
   });
 
+  it("recomputes partial basis from merged history instead of averaging scope ratios", () => {
+    const shared = build({
+      historyCategories: rowsFor(["2026-09"], 10_000_000, 5_000_000),
+      moneyInMinor: 0,
+      moneyOutMinor: 0,
+      closingMinor: 20_000_000,
+    });
+    const personal = build({
+      scope: "PERSONAL",
+      historyCategories: rowsFor(["2026-09"], 4_000_000, 3_000_000),
+      moneyInMinor: 0,
+      moneyOutMinor: 0,
+      closingMinor: 20_000_000,
+    });
+
+    const merged = mergeIntelligence([shared, personal], {
+      scope: "ALL",
+      period: period("2026-12-01", "2026-12-31"),
+      today: "2026-12-20",
+      closingMinor: 40_000_000,
+    });
+
+    expect(merged.safety).toMatchObject({
+      basisSource: "history_partial",
+      basisMonths: 1,
+      baselineExpenseMinor: 8_000_000,
+      avg3mExpenseMinor: null,
+      runwayMonths: 5,
+      emergency: {
+        available: true,
+        multiplier: 6,
+        targetMinor: 48_000_000,
+        coveragePercent: 83,
+        gapMinor: 8_000_000,
+      },
+    });
+    expect(merged.installment).toMatchObject({
+      available: true,
+      basisSource: "history_partial",
+      basisMonths: 1,
+      baselineExpenseMinor: 8_000_000,
+      avgIncomeMinor: 14_000_000,
+      avgExpenseMinor: 8_000_000,
+      minSurplusMinor: 6_000_000,
+    });
+  });
+
   it("keeps the merged prior comparison unavailable when one scope has no prior data", () => {
     const shared = build();
     const personal = build({
@@ -342,5 +559,24 @@ describe("mergeIntelligence", () => {
 
     expect(merged.expenses.previousAvailable).toBe(false);
     expect(merged.expenses.categories.every((row) => row.previousMinor === null)).toBe(true);
+  });
+
+  it("falls back to current_period when partial history only has income and no expense", () => {
+    const result = build({
+      historyCategories: [
+        { month: "2026-11", type: "MONEY_IN", category: "salary", amountMinor: 8_000_000, count: 1 },
+      ],
+      moneyInMinor: 8_000_000,
+      moneyOutMinor: 2_000_000,
+      today: "2026-12-31",
+      closingMinor: 10_000_000,
+    });
+
+    expect(result.safety.basisSource).toBe("current_period");
+    expect(result.safety.basisMonths).toBe(1);
+    expect(result.safety.baselineExpenseMinor).toBe(2_000_000);
+    expect(result.safety.runwayMonths).toBe(5);
+    expect(result.safety.emergency.available).toBe(true);
+    expect(result.installment.available).toBe(true);
   });
 });

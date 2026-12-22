@@ -10,6 +10,7 @@ import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
   MonthlyReportDTO,
+  ReportBasisSource,
   ReportBreakdownDTO,
   ReportCategorySignalDTO,
   ReportIntelligenceDTO,
@@ -241,6 +242,60 @@ export function ArusKasCard({
   );
 }
 
+function basisBadgeCopy(basisSource: ReportBasisSource, basisMonths: number): string | null {
+  if (basisSource === "history_3m") return "Data 3 bulan lengkap";
+  if (basisSource === "history_partial") return `Estimasi · ${basisMonths}/3 bulan`;
+  if (basisSource === "current_period") return "Estimasi awal · 1/3 bulan";
+  return null;
+}
+
+function basisNoteCopy(basisSource: ReportBasisSource, basisMonths: number): string | null {
+  if (basisSource === "history_partial") {
+    return `Berdasarkan rata-rata ${basisMonths} bulan terakhir (${basisMonths}/3 menuju acuan stabil).`;
+  }
+  if (basisSource === "current_period") {
+    return "Estimasi awal dari periode berjalan (1/3 bulan menuju acuan stabil).";
+  }
+  return null;
+}
+
+function BasisBadge({
+  basisSource,
+  basisMonths,
+}: {
+  basisSource: ReportBasisSource;
+  basisMonths: number;
+}) {
+  const label = basisBadgeCopy(basisSource, basisMonths);
+  if (!label) return null;
+  return (
+    <span
+      className={cn(
+        "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+        basisSource === "history_3m"
+          ? "border-success-border bg-success-bg text-green"
+          : "border-card-border bg-surface-subtle text-ink-2",
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
+function BasisNote({
+  basisSource,
+  basisMonths,
+  className,
+}: {
+  basisSource: ReportBasisSource;
+  basisMonths: number;
+  className?: string;
+}) {
+  const note = basisNoteCopy(basisSource, basisMonths);
+  if (!note) return null;
+  return <p className={cn("mt-1 text-xs text-ink-3", className)}>{note}</p>;
+}
+
 export function BatasAmanCard({
   intelligence,
   periodLabel,
@@ -256,10 +311,18 @@ export function BatasAmanCard({
   const closed = safety.remainingDays === 0;
   const emergency = safety.emergency;
   const emergencyBar = emergency.coveragePercent === null ? 0 : Math.min(100, emergency.coveragePercent);
+  const installmentBasis =
+    intelligence.installment.basisSource !== "none" ? intelligence.installment : safety;
 
   return (
     <section aria-labelledby="safety-title" className="rounded-3xl border border-card-border bg-card p-5 shadow-bento sm:p-6 print:break-inside-avoid print:p-3">
-      <h2 id="safety-title" className="text-lg font-semibold text-ink print:text-sm">Batas aman</h2>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 id="safety-title" className="text-lg font-semibold text-ink print:text-sm">Batas aman</h2>
+          <BasisNote basisSource={safety.basisSource} basisMonths={safety.basisMonths} />
+        </div>
+        <BasisBadge basisSource={safety.basisSource} basisMonths={safety.basisMonths} />
+      </div>
       <div className="mt-4 grid gap-5 sm:grid-cols-3 print:mt-2 print:gap-3">
         <div className="min-w-0">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-2">Laju belanja</h3>
@@ -299,11 +362,15 @@ export function BatasAmanCard({
           {closed ? (
             <p className="mt-1 text-xs text-ink-3">Total periode {formatIDR(intelligence.cashflow.expenseMinor)}.</p>
           ) : null}
-          {safety.avg3mExpenseMinor !== null ? (
+          {safety.baselineExpenseMinor !== null && safety.baselineExpenseMinor > 0 ? (
             <p className="mt-1 text-xs text-ink-3">
-              Acuan 3 bulan{" "}
+              {safety.basisSource === "history_3m"
+                ? "Acuan 3 bulan"
+                : safety.basisSource === "history_partial"
+                  ? `Acuan ${safety.basisMonths} bulan`
+                  : "Acuan awal"}{" "}
               <strong className="font-semibold text-ink">
-                {formatIDR(Math.round(safety.avg3mExpenseMinor / Math.max(1, safety.totalDays)))}
+                {formatIDR(Math.round(safety.baselineExpenseMinor / Math.max(1, safety.totalDays)))}
               </strong>
               /hari.
             </p>
@@ -317,7 +384,7 @@ export function BatasAmanCard({
           </p>
           <p className="mt-1 text-xs text-ink-3">
             {safety.runwayMonths === null
-              ? "Butuh tiga bulan lengkap sebelum saldo bisa dibandingkan."
+              ? "Catat pengeluaran pertama untuk melihat estimasi awal."
               : "Jika pemasukan terhenti, saldo cukup sekitar periode ini."}
           </p>
         </div>
@@ -336,7 +403,13 @@ export function BatasAmanCard({
           {emergency.available && emergency.targetMinor !== null ? (
             <>
               <p className="mt-1 text-xs text-ink-3">
-                Acuan {emergency.multiplier}× rata-rata pengeluaran 3 bulan, {formatIDR(emergency.targetMinor)}.
+                Acuan {emergency.multiplier}× rata-rata pengeluaran{" "}
+                {safety.basisSource === "history_3m"
+                  ? "3 bulan"
+                  : safety.basisSource === "history_partial"
+                    ? `${safety.basisMonths} bulan`
+                    : "periode berjalan"}
+                , {formatIDR(emergency.targetMinor)}.
               </p>
               <p className="mt-1 text-xs font-medium text-ink-2">
                 {emergency.gapMinor !== null && emergency.gapMinor > 0
@@ -345,7 +418,7 @@ export function BatasAmanCard({
               </p>
             </>
           ) : (
-            <p className="mt-1 text-xs text-ink-3">Butuh tiga bulan lengkap untuk menghitung acuan.</p>
+            <p className="mt-1 text-xs text-ink-3">Catat pengeluaran pertama untuk melihat estimasi awal.</p>
           )}
         </div>
       </div>
@@ -355,11 +428,7 @@ export function BatasAmanCard({
             <h3 className="text-sm font-semibold text-ink">Ruang cicilan</h3>
             <p className="mt-0.5 text-xs text-ink-3">Perkiraan batas cicilan bulanan dari riwayat keuangan.</p>
           </div>
-          {intelligence.installment.available ? (
-            <span className="rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-[11px] font-semibold text-green">
-              Data 3 bulan lengkap
-            </span>
-          ) : null}
+          <BasisBadge basisSource={installmentBasis.basisSource} basisMonths={installmentBasis.basisMonths} />
         </div>
         <InstallmentAnalysis
           intelligence={intelligence}
@@ -604,6 +673,8 @@ function InstallmentAnalysis({
   const priorityLabel = priority ? categoryLabel(priority.category.name) : null;
   const recurring = intelligence.expenses.recurring;
   const { cashflow } = intelligence;
+  const displayBasis =
+    intelligence.installment.basisSource !== "none" ? intelligence.installment : intelligence.safety;
 
   const headline = cashflow.surplusMinor >= 0
     ? `Surplus ${formatIDR(cashflow.surplusMinor)}.`
@@ -664,9 +735,15 @@ function InstallmentAnalysis({
         </div>
       ) : (
         <div className="mt-4 rounded-2xl bg-surface-subtle p-3">
-          <p className="text-sm font-semibold text-ink">Riwayat tiga bulan belum lengkap.</p>
+          <p className="text-sm font-semibold text-ink">
+            {intelligence.safety.basisSource === "none"
+              ? "Belum ada estimasi awal."
+              : "Pemasukan belum tercatat untuk estimasi cicilan."}
+          </p>
           <p className="mt-1 text-xs text-ink-3">
-            Estimasi cicilan baru tersedia setelah tiga bulan lengkap punya pemasukan dan pengeluaran tercatat.
+            {intelligence.safety.basisSource === "none"
+              ? "Catat transaksi pertama untuk melihat estimasi awal."
+              : "Catat pemasukan agar estimasi awal ruang cicilan bisa dihitung."}
           </p>
         </div>
       )}
@@ -714,9 +791,15 @@ function InstallmentAnalysis({
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </summary>
         <div className="mt-2 space-y-2 text-xs text-ink-2">
+          <BasisNote
+            basisSource={displayBasis.basisSource}
+            basisMonths={displayBasis.basisMonths}
+            className="mt-0"
+          />
           <p>
             Batas aman memakai nilai terendah dari 30% rata-rata pemasukan setelah cicilan aktif dan 50% surplus
-            terendah tiga bulan. Batas toleransi memakai 35% dan 60%.
+            terendah {intelligence.installment.basisSource === "history_3m" ? "tiga bulan" : "riwayat tersedia"}.
+            Batas toleransi memakai 35% dan 60%.
           </p>
           <p>Uji ketahanan mengurangi surplus dengan kenaikan pengeluaran 10% dan batas aman.</p>
           <p>Estimasi perencanaan pribadi, bukan persetujuan kredit.</p>
