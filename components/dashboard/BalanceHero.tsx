@@ -10,6 +10,9 @@ interface BalanceHeroProps {
   sharedBalanceMinor: number;
   personalBalanceMinor: number;
   wallets: WalletCardDTO[];
+  visible?: boolean;
+  onToggleVisible?: () => void;
+  dockedMascot?: boolean;
 }
 
 /**
@@ -21,8 +24,13 @@ export function BalanceHero({
   sharedBalanceMinor,
   personalBalanceMinor,
   wallets,
+  visible: controlledVisible,
+  onToggleVisible,
+  dockedMascot = false,
 }: BalanceHeroProps) {
-  const [visible, setVisible] = useState(true);
+  const [localVisible, setLocalVisible] = useState(true);
+  const visible = controlledVisible ?? localVisible;
+  const toggleVisible = onToggleVisible ?? (() => setLocalVisible((current) => !current));
   const sharedCount = wallets.filter((wallet) => wallet.scope === "SHARING").length;
   const personalCount = wallets.filter((wallet) => wallet.scope === "PERSONAL").length;
 
@@ -32,11 +40,31 @@ export function BalanceHero({
       className="relative h-full overflow-hidden rounded-feature surface-hero p-5 text-white shadow-bento sm:p-6"
     >
       <div className="relative">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className={dockedMascot ? "flex flex-col gap-1" : "flex items-start justify-between gap-3"}>
+          <div className={dockedMascot ? "flex items-center gap-2" : "hidden"}>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/90">
               Saldo bersama
             </p>
+            <button
+              type="button"
+              onClick={toggleVisible}
+              aria-label={visible ? "Sembunyikan nominal saldo" : "Tampilkan nominal saldo"}
+              aria-pressed={visible}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {visible ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <div className="min-w-0">
+            {dockedMascot ? null : (
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/90">
+                Saldo bersama
+              </p>
+            )}
             <p className="financial-value mt-1.5 text-[clamp(1.75rem,7.5vw,2.6rem)] font-bold leading-none tracking-tight">
               <AnimatedAmount
                 amountMinor={sharedBalanceMinor}
@@ -48,19 +76,21 @@ export function BalanceHero({
               Termasuk dompet yang diarsipkan.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setVisible((current) => !current)}
-            aria-label={visible ? "Sembunyikan nominal saldo" : "Tampilkan nominal saldo"}
-            aria-pressed={visible}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {visible ? (
-              <EyeOff className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Eye className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
+          {dockedMascot ? null : (
+            <button
+              type="button"
+              onClick={toggleVisible}
+              aria-label={visible ? "Sembunyikan nominal saldo" : "Tampilkan nominal saldo"}
+              aria-pressed={visible}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {visible ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">

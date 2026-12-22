@@ -35,6 +35,7 @@ interface MonthlySummaryCardProps {
   spending: DashboardSpendingDTO;
   personalSpending: DashboardSpendingDTO;
   refreshToken: number;
+  onInteract?: (message: string, lookX: number) => void;
 }
 
 type SummaryState = {
@@ -55,6 +56,7 @@ export function MonthlySummaryCard({
   spending,
   personalSpending,
   refreshToken,
+  onInteract,
 }: MonthlySummaryCardProps) {
   const [scope, setScope] = useState<SummaryScope>("all");
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -163,7 +165,11 @@ export function MonthlySummaryCard({
           label="Pilih cakupan ringkasan"
           value={scope}
           options={SCOPE_OPTIONS}
-          onChange={setScope}
+          onChange={(nextScope) => {
+            setScope(nextScope);
+            const lookX = nextScope === "all" ? -1.6 : nextScope === "personal" ? 1.6 : 0;
+            onInteract?.(`Menampilkan ${SCOPE_NOUN[nextScope]}`, lookX);
+          }}
           size="sm"
           className="w-full sm:w-auto"
         />
@@ -224,10 +230,11 @@ export function MonthlySummaryCard({
                 style={{ touchAction: "pan-y" }}
                 className="flex touch-pan-y items-end gap-1.5"
               >
-                {days.map((day) => {
+                {days.map((day, index) => {
                   const height = Math.max(6, Math.round((day.amountMinor / maxAmount) * 72));
                   const selected = selectedDate === day.date;
                   const showTooltip = visibleTooltipDate === day.date;
+                  const dayShort = weekdayFormatter.format(new Date(`${day.date}T00:00:00+07:00`));
                   return (
                     <div key={day.date} className="group relative flex min-w-0 flex-1 flex-col items-center gap-1">
                       {showTooltip ? (
@@ -244,7 +251,14 @@ export function MonthlySummaryCard({
                           data-day-date={day.date}
                           aria-label={`${formatDateLabel(`${day.date}T12:00:00+07:00`)}: ${formatIDR(day.amountMinor)}`}
                           aria-pressed={selected}
-                          onClick={() => setSelectedDate(selected ? null : day.date)}
+                          onClick={() => {
+                            const nextSelected = selected ? null : day.date;
+                            setSelectedDate(nextSelected);
+                            if (nextSelected) {
+                              const lookX = Number(((index - 3) * 0.7).toFixed(2));
+                              onInteract?.(`Pengeluaran ${dayShort}: ${formatIDR(day.amountMinor)}`, lookX);
+                            }
+                          }}
                           onMouseEnter={() => setHoveredDate(day.date)}
                           onMouseLeave={() => setHoveredDate(null)}
                           onFocus={() => setHoveredDate(day.date)}

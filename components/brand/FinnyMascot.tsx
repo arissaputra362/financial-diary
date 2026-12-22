@@ -12,15 +12,19 @@ export type FinnyAngle =
   | "peeking"
   | "back";
 
-export type FinnyMood = "cheerful" | "mindful" | "celebrate" | "scanning";
+export type FinnyMood = "cheerful" | "mindful" | "celebrate" | "scanning" | "secret";
 
 export interface FinnyMascotProps {
   angle?: FinnyAngle;
   mood?: FinnyMood;
+  /** Subtle pupil shift toward an active chart bar or pointer. */
+  lookOffset?: { x: number; y: number };
   /** Enables a single-cycle spring bounce and blink when tapped (0% idle CPU). */
   interactive?: boolean;
   /** Accessible label; when omitted, Finny is treated as decorative (`aria-hidden`). */
   label?: string;
+  /** Optional click handler fired alongside the built-in tap reaction. */
+  onTap?: () => void;
   className?: string;
 }
 
@@ -144,16 +148,20 @@ function FaceFeatures({
   offsetX = 0,
   scaleLeft = 1,
   scaleRight = 1,
+  lookOffset,
 }: {
   mood: FinnyMood;
   offsetX?: number;
   scaleLeft?: number;
   scaleRight?: number;
+  lookOffset?: { x: number; y: number };
 }) {
   const lx = 78 + offsetX;
   const rx = 122 + offsetX;
   const mx = 100 + offsetX;
   const scanShift = mood === "scanning" ? 2.5 : 0;
+  const px = lookOffset?.x ?? 0;
+  const py = lookOffset?.y ?? 0;
 
   return (
     <>
@@ -177,18 +185,34 @@ function FaceFeatures({
       <ellipse cx={lx - 10 * scaleLeft} cy="120" rx={Number((10 * scaleLeft).toFixed(1))} ry="5.8" fill="#F4A398" opacity="0.62" />
       <ellipse cx={rx + 10 * scaleRight} cy="120" rx={Number((10 * scaleRight).toFixed(1))} ry="5.8" fill="#F4A398" opacity="0.62" />
 
-      <g className="finny-eyes">
-        <ellipse cx={lx + scanShift} cy="107" rx={Number((6.4 * scaleLeft).toFixed(1))} ry="8.5" fill="#182A22" />
-        <circle cx={lx - 1.8 * scaleLeft + scanShift} cy="103.5" r={Number((2.5 * scaleLeft).toFixed(1))} fill="#FFFFFF" />
-        <circle cx={lx + 2 * scaleLeft + scanShift} cy="110.5" r={Number((1.1 * scaleLeft).toFixed(1))} fill="#FFFFFF" opacity="0.85" />
+      {mood === "secret" ? (
+        <g className="finny-eyes">
+          <path d={`M${lx - 8} 106 Q${lx} 114 ${lx + 8} 106`} stroke="#182A22" strokeWidth="3.8" strokeLinecap="round" fill="none" />
+          <path d={`M${rx - 8} 106 Q${rx} 114 ${rx + 8} 106`} stroke="#182A22" strokeWidth="3.8" strokeLinecap="round" fill="none" />
+        </g>
+      ) : (
+        <g className="finny-eyes">
+          <g
+            style={{
+              transform: `translate(${px}px, ${py}px)`,
+              transition: "transform 150ms cubic-bezier(0.22, 1, 0.36, 1)",
+            }}
+          >
+            <ellipse cx={lx + scanShift} cy="107" rx={Number((6.4 * scaleLeft).toFixed(1))} ry="8.5" fill="#182A22" />
+            <circle cx={lx - 1.8 * scaleLeft + scanShift} cy="103.5" r={Number((2.5 * scaleLeft).toFixed(1))} fill="#FFFFFF" />
+            <circle cx={lx + 2 * scaleLeft + scanShift} cy="110.5" r={Number((1.1 * scaleLeft).toFixed(1))} fill="#FFFFFF" opacity="0.85" />
 
-        <ellipse cx={rx + scanShift} cy="107" rx={Number((6.4 * scaleRight).toFixed(1))} ry="8.5" fill="#182A22" />
-        <circle cx={rx - 1.8 * scaleRight + scanShift} cy="103.5" r={Number((2.5 * scaleRight).toFixed(1))} fill="#FFFFFF" />
-        <circle cx={rx + 2 * scaleRight + scanShift} cy="110.5" r={Number((1.1 * scaleRight).toFixed(1))} fill="#FFFFFF" opacity="0.85" />
-      </g>
+            <ellipse cx={rx + scanShift} cy="107" rx={Number((6.4 * scaleRight).toFixed(1))} ry="8.5" fill="#182A22" />
+            <circle cx={rx - 1.8 * scaleRight + scanShift} cy="103.5" r={Number((2.5 * scaleRight).toFixed(1))} fill="#FFFFFF" />
+            <circle cx={rx + 2 * scaleRight + scanShift} cy="110.5" r={Number((1.1 * scaleRight).toFixed(1))} fill="#FFFFFF" opacity="0.85" />
+          </g>
+        </g>
+      )}
 
       {mood === "mindful" ? (
         <path d={`M${mx - 7} 123 Q${mx} 120 ${mx + 7} 123`} stroke="#21352C" strokeWidth="3.4" strokeLinecap="round" fill="none" />
+      ) : mood === "secret" ? (
+        <path d={`M${mx - 7} 120 Q${mx} 126 ${mx + 7} 120`} stroke="#21352C" strokeWidth="3.3" strokeLinecap="round" fill="none" />
       ) : mood === "scanning" ? (
         <>
           <ellipse cx={mx + 1} cy="123" rx="4.5" ry="5.2" fill="#21352C" />
@@ -262,8 +286,10 @@ function CoinRp({
 export function FinnyMascot({
   angle = "front",
   mood = "cheerful",
+  lookOffset,
   interactive = false,
   label,
+  onTap,
   className,
 }: FinnyMascotProps) {
   const rawId = useId();
@@ -281,6 +307,7 @@ export function FinnyMascot({
   const triggerReaction = () => {
     if (!interactive) return;
     triggerHaptic(6);
+    onTap?.();
     for (const timer of timersRef.current) window.clearTimeout(timer);
     timersRef.current = [];
     setBouncing(false);
@@ -325,11 +352,22 @@ export function FinnyMascot({
             <path d="M54 67 C70 55, 95 52, 122 55" stroke="#E2F2E4" strokeWidth="3" strokeLinecap="round" fill="none" opacity="0.55" />
             <path d="M100 66 C67 66, 49 85, 49 112 C49 138, 69 152, 100 152 C131 152, 151 138, 151 112 C151 85, 133 66, 100 66 Z" fill={`url(#${uid}-hood-rim)`} />
             <path d="M100 69 C69 69, 52 87, 52 113 C52 137, 71 150, 100 150 C129 150, 148 137, 148 113 C148 87, 131 69, 100 69 Z" fill={`url(#${uid}-face)`} />
-            <FaceFeatures mood={mood} />
-            <path d="M58 148 C56 162, 74 169, 98 164" stroke="#2B865B" strokeWidth="16" strokeLinecap="round" fill="none" />
-            <CoinRp uid={uid} cx={125} cy={158} rx={24} ry={24} />
-            <ellipse cx="99" cy="161" rx="10.5" ry="9" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
-            <ellipse cx="150" cy="158" rx="9.5" ry="10.5" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
+            <FaceFeatures mood={mood} lookOffset={lookOffset} />
+            {mood === "secret" ? (
+              <>
+                <path d="M56 150 C52 134, 62 120, 74 114" stroke="#2B865B" strokeWidth="15" strokeLinecap="round" fill="none" />
+                <path d="M144 150 C148 134, 138 120, 126 114" stroke="#2B865B" strokeWidth="15" strokeLinecap="round" fill="none" />
+                <ellipse cx="76" cy="114" rx="12" ry="9.5" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.3" />
+                <ellipse cx="124" cy="114" rx="12" ry="9.5" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.3" />
+              </>
+            ) : (
+              <>
+                <path d="M58 148 C56 162, 74 169, 98 164" stroke="#2B865B" strokeWidth="16" strokeLinecap="round" fill="none" />
+                <CoinRp uid={uid} cx={125} cy={158} rx={24} ry={24} />
+                <ellipse cx="99" cy="161" rx="10.5" ry="9" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
+                <ellipse cx="150" cy="158" rx="9.5" ry="10.5" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
+              </>
+            )}
           </g>
         </>
       ) : null}
@@ -345,7 +383,7 @@ export function FinnyMascot({
             <path d="M148 70 C159 88, 160 124, 146 146" stroke="#588460" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.45" />
             <path d="M89 67 C59 67, 42 86, 42 112 C42 137, 59 151, 89 151 C120 151, 138 137, 138 112 C138 86, 120 67, 89 67 Z" fill={`url(#${uid}-hood-rim)`} />
             <path d="M89 70 C61 70, 44 88, 44 113 C44 136, 61 149, 89 149 C118 149, 135 136, 135 113 C135 88, 118 70, 89 70 Z" fill={`url(#${uid}-face)`} />
-            <FaceFeatures mood={mood} offsetX={-14} scaleLeft={0.82} scaleRight={1.05} />
+            <FaceFeatures mood={mood} offsetX={-14} scaleLeft={0.82} scaleRight={1.05} lookOffset={lookOffset} />
             <CoinRp uid={uid} cx={76} cy={158} rx={20} ry={23.5} edgeShift={4} />
             <path d="M138 149 C132 163, 116 168, 98 163" stroke="#2B865B" strokeWidth="15" strokeLinecap="round" fill="none" />
             <ellipse cx="96" cy="161" rx="10" ry="8.8" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
@@ -365,7 +403,7 @@ export function FinnyMascot({
             <path d="M52 70 C41 88, 40 124, 54 146" stroke="#588460" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.45" />
             <path d="M111 67 C80 67, 62 86, 62 112 C62 137, 80 151, 111 151 C141 151, 158 137, 158 112 C158 86, 141 67, 111 67 Z" fill={`url(#${uid}-hood-rim)`} />
             <path d="M111 70 C82 70, 65 88, 65 113 C65 136, 82 149, 111 149 C139 149, 156 136, 156 113 C156 88, 139 70, 111 70 Z" fill={`url(#${uid}-face)`} />
-            <FaceFeatures mood={mood} offsetX={14} scaleLeft={1.05} scaleRight={0.82} />
+            <FaceFeatures mood={mood} offsetX={14} scaleLeft={1.05} scaleRight={0.82} lookOffset={lookOffset} />
             <path d="M60 151 C40 145, 29 133, 31 120" stroke="#2D8B5F" strokeWidth="15" strokeLinecap="round" fill="none" />
             <ellipse cx="31" cy="116" rx="9.5" ry="8.8" fill={`url(#${uid}-paw)`} stroke="#C8B68A" strokeWidth="1.2" />
             <path d="M17 111 Q15 120 20 127" stroke="#65C78B" strokeWidth="2.4" strokeLinecap="round" fill="none" opacity="0.75" />

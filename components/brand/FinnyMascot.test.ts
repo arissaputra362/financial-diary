@@ -12,7 +12,7 @@ const ANGLES: FinnyAngle[] = [
   "back",
 ];
 
-const MOODS: FinnyMood[] = ["cheerful", "mindful", "celebrate", "scanning"];
+const MOODS: FinnyMood[] = ["cheerful", "mindful", "celebrate", "scanning", "secret"];
 
 describe("FinnyMascot", () => {
   it("renders all 6 angles cleanly as inline SVG", () => {
@@ -62,5 +62,16 @@ describe("FinnyMascot", () => {
     const matches = html.match(/id="finny-[^"]+-hood"/g) ?? [];
     expect(matches.length).toBe(2);
     expect(matches[0]).not.toBe(matches[1]);
+  });
+
+  it("applies pupil lookOffset on visible eyes", () => {
+    const html = renderToStaticMarkup(
+      createElement(FinnyMascot, {
+        angle: "threeQuarterLeft",
+        mood: "cheerful",
+        lookOffset: { x: 1.5, y: 1.2 },
+      }),
+    );
+    expect(html).toContain("translate(1.5px, 1.2px)");
   });
 });

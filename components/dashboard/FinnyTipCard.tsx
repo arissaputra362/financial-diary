@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ChevronRight, Sprout } from "lucide-react";
-import { FinnyMascot } from "@/components/brand/FinnyMascot";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MonthlyBudgetDTO } from "@/types/api";
@@ -80,12 +79,6 @@ export function FinnyTipCard({
   const sharedSummary = summarize(sharedBudget);
   const personalSummary = summarize(personalBudget);
   const bothUnset = !sharedSummary.isSet && !personalSummary.isSet;
-  const needsAttention =
-    sharedSummary.state === "warning" ||
-    sharedSummary.state === "over" ||
-    personalSummary.state === "warning" ||
-    personalSummary.state === "over";
-  const mascotMood = needsAttention ? "mindful" : "cheerful";
 
   return (
     <section
@@ -96,21 +89,12 @@ export function FinnyTipCard({
         <div className="min-w-0">
           <p className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-green">
             <Sprout className="h-3.5 w-3.5" aria-hidden="true" />
-            Finny
-            <span className="font-medium normal-case tracking-normal text-ink-3">Budget</span>
+            Budget
+            <span className="font-medium normal-case tracking-normal text-ink-3">Bulanan</span>
           </p>
           <h2 id="finny-tip-title" className="mt-1 text-base font-semibold leading-snug text-ink">
             Status budget
           </h2>
-        </div>
-        <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-2xl bg-card/60">
-          <FinnyMascot
-            angle="threeQuarterLeft"
-            mood={mascotMood}
-            interactive
-            label="Sapa Finny"
-            className="h-16 w-16"
-          />
         </div>
       </div>
 

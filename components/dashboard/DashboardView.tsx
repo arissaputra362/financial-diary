@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
+import { FinnyMascot, type FinnyAngle, type FinnyMood } from "@/components/brand/FinnyMascot";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { currentMonthKey } from "@/lib/dates";
+import { formatIDR } from "@/lib/format";
 import type { DashboardDTO } from "@/types/api";
 import { BalanceHero } from "./BalanceHero";
 import { FinnyTipCard } from "./FinnyTipCard";
@@ -36,6 +38,54 @@ function greetingForNow(): string {
   return "Selamat malam";
 }
 
+const FINNY_POSES: Array<{ angle: FinnyAngle; mood: FinnyMood }> = [
+  { angle: "threeQuarterLeft", mood: "cheerful" },
+  { angle: "threeQuarterRight", mood: "cheerful" },
+  { angle: "front", mood: "celebrate" },
+];
+
+function buildFinnyWhispers(data: DashboardDTO): string[] {
+  const sharedBudget = data.monthlyBudget;
+  const isSet =
+    sharedBudget.isSet &&
+    sharedBudget.budgetMinor !== null &&
+    sharedBudget.budgetMinor > 0;
+  const remaining = sharedBudget.remainingMinor ?? 0;
+  const percent = isSet
+    ? Math.round((sharedBudget.spentMinor / (sharedBudget.budgetMinor ?? 1)) * 100)
+    : 0;
+  const weekTotal = data.spending.byDay
+    .slice(-7)
+    .reduce((sum, day) => sum + day.amountMinor, 0);
+
+  if (!isSet) {
+    return [
+      "Atur budget agar progres terpantau",
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+      "Ketuk + untuk mencatat transaksi",
+    ];
+  }
+  if (remaining < 0) {
+    return [
+      `Budget bersama lewat ${formatIDR(Math.abs(remaining))}`,
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+      "Cek detail di halaman Budget",
+    ];
+  }
+  if (percent >= 80) {
+    return [
+      "Budget bersama hampir habis",
+      `Sisa budget bersama ${formatIDR(remaining)}`,
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+    ];
+  }
+  return [
+    "Budget bersama masih aman",
+    `Sisa budget bersama ${formatIDR(remaining)}`,
+    `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+  ];
+}
+
 /**
  * Dashboard orchestrator (AC-F2-*; T-009 AC-F6-7; T-010 R-9 order). One
  * `GET /api/dashboard` call is the single source of truth. Wallet lifecycle
@@ -49,6 +99,57 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [balanceVisible, setBalanceVisible] = useState(true);
+  const [poseIndex, setPoseIndex] = useState(0);
+  const [whisper, setWhisper] = useState<string | null>(null);
+  const [lookOffset, setLookOffset] = useState({ x: 0, y: 0 });
+  const whisperTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (whisperTimerRef.current !== null) window.clearTimeout(whisperTimerRef.current);
+    };
+  }, []);
+
+  const flashWhisper = useCallback((text: string) => {
+    setWhisper(text);
+    if (whisperTimerRef.current !== null) window.clearTimeout(whisperTimerRef.current);
+    whisperTimerRef.current = window.setTimeout(() => {
+      setWhisper(null);
+      whisperTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  const handleToggleBalance = useCallback(() => {
+    setBalanceVisible((current) => {
+      const next = !current;
+      if (next) {
+        setWhisper(null);
+        if (whisperTimerRef.current !== null) {
+          window.clearTimeout(whisperTimerRef.current);
+          whisperTimerRef.current = null;
+        }
+      }
+      return next;
+    });
+  }, []);
+
+  const handleFinnyTap = useCallback(() => {
+    if (!data) return;
+    setBalanceVisible(true);
+    const nextIndex = (poseIndex + 1) % FINNY_POSES.length;
+    setPoseIndex(nextIndex);
+    const messages = buildFinnyWhispers(data);
+    flashWhisper(messages[nextIndex % messages.length] ?? messages[0]);
+  }, [data, flashWhisper, poseIndex]);
+
+  const handleChartInteract = useCallback(
+    (message: string, lookX: number) => {
+      setLookOffset({ x: lookX, y: 1.5 });
+      if (balanceVisible) flashWhisper(message);
+    },
+    [balanceVisible, flashWhisper],
+  );
 
   useEffect(() => {
     let active = true;
@@ -104,31 +205,97 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
 
   const firstName = displayName?.split(/\s+/u)[0] ?? null;
   const month = currentMonthKey();
+  const showMascot = !error;
+  const sharedWarning = Boolean(
+    data &&
+      data.monthlyBudget.isSet &&
+      data.monthlyBudget.budgetMinor &&
+      data.monthlyBudget.spentMinor / data.monthlyBudget.budgetMinor >= 0.8,
+  );
+  const currentPose = FINNY_POSES[poseIndex % FINNY_POSES.length];
+  const finnyAngle: FinnyAngle = !balanceVisible ? "front" : currentPose.angle;
+  const finnyMood: FinnyMood = !balanceVisible
+    ? "secret"
+    : sharedWarning
+      ? "mindful"
+      : currentPose.mood;
+  const activeWhisper = !balanceVisible ? "Saldo disembunyikan" : whisper;
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <header className="flex items-start justify-between gap-4 px-1">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
-          <h1 className="mt-1 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
-            {greetingForNow()}
-            {firstName ? `, ${firstName}` : ""}
-          </h1>
-          <p className="mt-1 text-xs text-ink-3 sm:text-sm">{dateFormatter.format(new Date())}</p>
-        </div>
-        <Link
-          href="/profile"
-          aria-label="Buka profil"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
-        >
-          <AvatarPreview
-            name={displayName ?? "Pengguna"}
-            src={avatarUrl}
-            className="rounded-full"
-            interactive={false}
-          />
-        </Link>
-      </header>
+    <div className={showMascot && data ? "space-y-4 sm:space-y-5" : "space-y-5 sm:space-y-6"}>
+      {showMascot && data ? (
+        <header className="relative z-10 -mb-7 flex flex-col gap-0.5 px-1 sm:-mb-8">
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
+            <Link
+              href="/profile"
+              aria-label="Buka profil"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
+            >
+              <AvatarPreview
+                name={displayName ?? "Pengguna"}
+                src={avatarUrl}
+                className="rounded-full"
+                interactive={false}
+              />
+            </Link>
+          </div>
+          <div className="flex items-end justify-between gap-2">
+            <div className="min-w-0 flex-1 pb-9 sm:pb-10">
+              <h1 className="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                {greetingForNow()}
+                {firstName ? `, ${firstName}` : ""}
+              </h1>
+              <p className="mt-1 text-xs text-ink-3 sm:text-sm">
+                {dateFormatter.format(new Date())}
+              </p>
+            </div>
+            <div className="relative shrink-0">
+              {activeWhisper ? (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="pointer-events-none absolute right-[calc(100%-18px)] top-1 z-20 whitespace-nowrap rounded-full bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-floating-nav sm:right-[calc(100%-16px)] sm:top-3 sm:px-3"
+                >
+                  {activeWhisper}
+                </span>
+              ) : null}
+              <FinnyMascot
+                angle={finnyAngle}
+                mood={finnyMood}
+                lookOffset={lookOffset}
+                interactive
+                onTap={handleFinnyTap}
+                label="Sapa Finny"
+                className="h-[136px] w-[136px] drop-shadow-[0_10px_16px_rgba(14,42,28,0.16)] sm:h-[164px] sm:w-[164px]"
+              />
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header className="flex items-start justify-between gap-4 px-1">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
+            <h1 className="mt-1 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
+              {greetingForNow()}
+              {firstName ? `, ${firstName}` : ""}
+            </h1>
+            <p className="mt-1 text-xs text-ink-3 sm:text-sm">{dateFormatter.format(new Date())}</p>
+          </div>
+          <Link
+            href="/profile"
+            aria-label="Buka profil"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
+          >
+            <AvatarPreview
+              name={displayName ?? "Pengguna"}
+              src={avatarUrl}
+              className="rounded-full"
+              interactive={false}
+            />
+          </Link>
+        </header>
+      )}
 
       {loading ? (
         <DashboardSkeleton />
@@ -152,6 +319,9 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
               sharedBalanceMinor={data.sharedBalanceMinor}
               personalBalanceMinor={data.personalBalanceMinor}
               wallets={data.wallets}
+              visible={balanceVisible}
+              onToggleVisible={handleToggleBalance}
+              dockedMascot
             />
           </div>
 
@@ -168,6 +338,7 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
               spending={data.spending}
               personalSpending={data.personalSpending}
               refreshToken={reloadToken}
+              onInteract={handleChartInteract}
             />
           </div>
 
