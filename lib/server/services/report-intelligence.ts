@@ -1,6 +1,7 @@
 /* Pure builders for the five-section intelligence; money values arrive aggregated. */
 
 import type {
+  ReportBasisSource,
   ReportCashflowDTO,
   ReportCategorySignalDTO,
   ReportExpensesDTO,
@@ -80,6 +81,136 @@ export function elapsedDays(period: ReportPeriod, today: string): { elapsed: num
   return { elapsed, total };
 }
 
+type SafetyBasis = {
+  basisSource: ReportBasisSource;
+  basisMonths: number;
+  baselineExpenseMinor: number | null;
+  historyComplete: boolean;
+  avg3mExpenseMinor: number | null;
+  avg3mIncomeMinor: number | null;
+};
+
+function unavailableInstallment(basisSource: ReportBasisSource): ReportInstallmentDTO {
+  return {
+    available: false,
+    avgIncomeMinor: null,
+    avgExpenseMinor: null,
+    minSurplusMinor: null,
+    historyComplete: false,
+    basisSource,
+    basisMonths: 0,
+    baselineExpenseMinor: null,
+  };
+}
+
+function computeBasis(input: {
+  history: ReportHistoryMonthDTO[];
+  period: ReportPeriod;
+  today: string;
+  incomeMinor: number;
+  expenseMinor: number;
+}): { safety: SafetyBasis; installment: ReportInstallmentDTO } {
+  const available = input.history.filter((month) => month.hasData);
+  const historyComplete = input.history.length > 0 && available.length === input.history.length;
+
+  if (historyComplete) {
+    const avgExpense = round(available.reduce((sum, month) => sum + month.expenseMinor, 0) / available.length);
+    const avgIncome = round(available.reduce((sum, month) => sum + month.incomeMinor, 0) / available.length);
+    const minSurplus = Math.min(...available.map((month) => month.surplusMinor));
+    return {
+      safety: {
+        basisSource: "history_3m",
+        basisMonths: available.length,
+        baselineExpenseMinor: avgExpense,
+        historyComplete: true,
+        avg3mExpenseMinor: avgExpense,
+        avg3mIncomeMinor: avgIncome,
+      },
+      installment: {
+        available: true,
+        avgIncomeMinor: avgIncome,
+        avgExpenseMinor: avgExpense,
+        minSurplusMinor: minSurplus,
+        historyComplete: true,
+        basisSource: "history_3m",
+        basisMonths: available.length,
+        baselineExpenseMinor: avgExpense,
+      },
+    };
+  }
+
+  if (available.length > 0) {
+    const avgExpense = round(available.reduce((sum, month) => sum + month.expenseMinor, 0) / available.length);
+    const avgIncome = round(available.reduce((sum, month) => sum + month.incomeMinor, 0) / available.length);
+    const minSurplus = Math.min(...available.map((month) => month.surplusMinor));
+    if (avgExpense > 0) {
+      return {
+        safety: {
+          basisSource: "history_partial",
+          basisMonths: available.length,
+          baselineExpenseMinor: avgExpense,
+          historyComplete: false,
+          avg3mExpenseMinor: null,
+          avg3mIncomeMinor: null,
+        },
+        installment: {
+          available: avgIncome > 0,
+          avgIncomeMinor: avgIncome,
+          avgExpenseMinor: avgExpense,
+          minSurplusMinor: minSurplus,
+          historyComplete: false,
+          basisSource: "history_partial",
+          basisMonths: available.length,
+          baselineExpenseMinor: avgExpense,
+        },
+      };
+    }
+  }
+
+  if (input.expenseMinor > 0) {
+    const { elapsed, total } = elapsedDays(input.period, input.today);
+    const isCurrent = input.period.periodStartDateOnly <= input.today && input.today <= input.period.periodEndDateOnly;
+    const avgDaily = elapsed > 0 ? round(input.expenseMinor / elapsed) : null;
+    const projected = isCurrent && elapsed < total && avgDaily !== null ? round(avgDaily * total) : input.expenseMinor;
+    const baselineExpense = isCurrent && projected > 0 ? projected : input.expenseMinor;
+    const incomeBased = input.incomeMinor > 0 && baselineExpense > 0;
+    return {
+      safety: {
+        basisSource: "current_period",
+        basisMonths: 1,
+        baselineExpenseMinor: baselineExpense,
+        historyComplete: false,
+        avg3mExpenseMinor: null,
+        avg3mIncomeMinor: null,
+      },
+      installment: incomeBased
+        ? {
+            available: true,
+            avgIncomeMinor: input.incomeMinor,
+            avgExpenseMinor: baselineExpense,
+            minSurplusMinor: input.incomeMinor - baselineExpense,
+            historyComplete: false,
+            basisSource: "current_period",
+            basisMonths: 1,
+            baselineExpenseMinor: baselineExpense,
+          }
+        : unavailableInstallment("none"),
+    };
+  }
+
+  return {
+    safety: {
+      basisSource: "none",
+      basisMonths: 0,
+      baselineExpenseMinor: null,
+      historyComplete: false,
+      avg3mExpenseMinor: null,
+      avg3mIncomeMinor: null,
+    },
+    installment: unavailableInstallment("none"),
+  };
+}
+
 function monthTotals(rows: ReportMonthlyCategorySum[], month: string) {
   let income = 0;
   let expense = 0;
@@ -113,9 +244,7 @@ function deriveSafety(input: {
   today: string;
   expenseMinor: number;
   closingMinor: number;
-  historyComplete: boolean;
-  avg3mExpenseMinor: number | null;
-  avg3mIncomeMinor: number | null;
+  basis: SafetyBasis;
   budget: {
     amountMinor: number | null;
     spentMinor: number | null;
@@ -128,16 +257,15 @@ function deriveSafety(input: {
   const isCurrent = input.period.periodStartDateOnly <= input.today && input.today <= input.period.periodEndDateOnly;
   const avgDaily = elapsed > 0 ? round(input.expenseMinor / elapsed) : null;
   const projected = isCurrent && avgDaily !== null ? round(avgDaily * total) : input.expenseMinor;
-  const runway = input.historyComplete && input.avg3mExpenseMinor !== null && input.avg3mExpenseMinor > 0
-    ? round1(Math.max(0, input.closingMinor) / input.avg3mExpenseMinor)
+  const baselineExpense = input.basis.baselineExpenseMinor;
+  const hasBaseline = baselineExpense !== null && baselineExpense > 0;
+  const runway = hasBaseline
+    ? round1(Math.max(0, input.closingMinor) / baselineExpense)
     : null;
   const multiplier = input.scope === "PERSONAL" ? 3 : 6;
-  const available =
-    input.historyComplete &&
-    input.avg3mExpenseMinor !== null &&
-    input.avg3mExpenseMinor > 0;
-  const target = available && input.avg3mExpenseMinor !== null
-    ? round(input.avg3mExpenseMinor * multiplier)
+  const available = hasBaseline;
+  const target = available
+    ? round(baselineExpense * multiplier)
     : null;
   const coverage = available && target !== null && target > 0
     ? Math.max(0, round((input.closingMinor / target) * 100))
@@ -169,9 +297,12 @@ function deriveSafety(input: {
     avgDailyExpenseMinor: avgDaily,
     projectedExpenseMinor: projected,
     runwayMonths: runway,
-    avg3mExpenseMinor: input.avg3mExpenseMinor,
-    avg3mIncomeMinor: input.avg3mIncomeMinor,
-    historyComplete: input.historyComplete,
+    avg3mExpenseMinor: input.basis.avg3mExpenseMinor,
+    avg3mIncomeMinor: input.basis.avg3mIncomeMinor,
+    historyComplete: input.basis.historyComplete,
+    basisSource: input.basis.basisSource,
+    basisMonths: input.basis.basisMonths,
+    baselineExpenseMinor: input.basis.baselineExpenseMinor,
     budget: {
       available: safeDaily !== null,
       amountMinor: budgetAmount,
@@ -188,25 +319,6 @@ function deriveSafety(input: {
       gapMinor: available && target !== null ? Math.max(0, target - input.closingMinor) : null,
       surplusMinor: available && target !== null ? Math.max(0, input.closingMinor - target) : null,
     },
-  };
-}
-
-function deriveInstallment(input: {
-  historyComplete: boolean;
-  avg3mIncomeMinor: number | null;
-  avg3mExpenseMinor: number | null;
-  minSurplusMinor: number | null;
-}): ReportInstallmentDTO {
-  return {
-    available:
-      input.historyComplete &&
-      input.avg3mIncomeMinor !== null &&
-      input.avg3mExpenseMinor !== null &&
-      input.minSurplusMinor !== null,
-    avgIncomeMinor: input.avg3mIncomeMinor,
-    avgExpenseMinor: input.avg3mExpenseMinor,
-    minSurplusMinor: input.minSurplusMinor,
-    historyComplete: input.historyComplete,
   };
 }
 
@@ -324,19 +436,16 @@ export function buildIntelligence(input: IntelligenceInput): ReportIntelligenceD
       surplusMinor: totals.surplus,
     };
   });
-  const historyComplete = history.every((month) => month.hasData);
-  const avg3mExpenseMinor = historyComplete
-    ? round(history.reduce((sum, month) => sum + month.expenseMinor, 0) / Math.max(1, history.length))
-    : null;
-  const avg3mIncomeMinor = historyComplete
-    ? round(history.reduce((sum, month) => sum + month.incomeMinor, 0) / Math.max(1, history.length))
-    : null;
-  const minSurplusMinor = historyComplete
-    ? Math.min(...history.map((month) => month.surplusMinor))
-    : null;
-
   const incomeMinor = input.moneyInMinor;
   const expenseMinor = input.moneyOutMinor;
+  const historyComplete = history.length > 0 && history.every((month) => month.hasData);
+  const basis = computeBasis({
+    history,
+    period: input.period,
+    today: input.today,
+    incomeMinor,
+    expenseMinor,
+  });
   const surplusMinor = incomeMinor - expenseMinor;
   const previousAvailable = input.previous.hasData;
   const previousIncome = previousAvailable ? input.previous.moneyInMinor : null;
@@ -378,9 +487,7 @@ export function buildIntelligence(input: IntelligenceInput): ReportIntelligenceD
       today: input.today,
       expenseMinor,
       closingMinor: input.closingMinor,
-      historyComplete,
-      avg3mExpenseMinor,
-      avg3mIncomeMinor,
+      basis: basis.safety,
       budget: input.budget,
     }),
     expenses: {
@@ -392,12 +499,7 @@ export function buildIntelligence(input: IntelligenceInput): ReportIntelligenceD
       historyComplete: signals.historyComplete,
       other: signals.other,
     },
-    installment: deriveInstallment({
-      historyComplete,
-      avg3mIncomeMinor,
-      avg3mExpenseMinor,
-      minSurplusMinor,
-    }),
+    installment: basis.installment,
     history,
   };
 }
@@ -455,16 +557,13 @@ export function mergeIntelligence(
       surplusMinor: income - expense,
     };
   });
-  const historyComplete = history.every((month) => month.hasData);
-  const avg3mExpenseMinor = historyComplete
-    ? round(history.reduce((sum, month) => sum + month.expenseMinor, 0) / Math.max(1, history.length))
-    : null;
-  const avg3mIncomeMinor = historyComplete
-    ? round(history.reduce((sum, month) => sum + month.incomeMinor, 0) / Math.max(1, history.length))
-    : null;
-  const minSurplusMinor = historyComplete
-    ? Math.min(...history.map((month) => month.surplusMinor))
-    : null;
+  const basis = computeBasis({
+    history,
+    period: context.period,
+    today: context.today,
+    incomeMinor,
+    expenseMinor,
+  });
 
   const categoryMap = new Map<string, { amountMinor: number; count: number }>();
   for (const report of reports) {
@@ -557,9 +656,7 @@ export function mergeIntelligence(
       today: context.today,
       expenseMinor,
       closingMinor: context.closingMinor,
-      historyComplete,
-      avg3mExpenseMinor,
-      avg3mIncomeMinor,
+      basis: basis.safety,
       budget: {
         amountMinor: budgetAmount,
         spentMinor: budgetSpent,
@@ -583,12 +680,7 @@ export function mergeIntelligence(
           }
         : null,
     },
-    installment: deriveInstallment({
-      historyComplete,
-      avg3mIncomeMinor,
-      avg3mExpenseMinor,
-      minSurplusMinor,
-    }),
+    installment: basis.installment,
     history,
   };
 }

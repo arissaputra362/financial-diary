@@ -295,6 +295,8 @@ export type ReportBudgetPaceDTO = {
   unavailableReason: "NOT_SET" | "PERIOD_MISMATCH" | "SCOPE_MISMATCH" | "PERIOD_CLOSED" | null;
 };
 
+export type ReportBasisSource = "history_3m" | "history_partial" | "current_period" | "none";
+
 export type ReportSafetyDTO = {
   elapsedDays: number;
   totalDays: number;
@@ -307,6 +309,9 @@ export type ReportSafetyDTO = {
   avg3mExpenseMinor: number | null;
   avg3mIncomeMinor: number | null;
   historyComplete: boolean;
+  basisSource: ReportBasisSource;
+  basisMonths: number;
+  baselineExpenseMinor: number | null;
   budget: ReportBudgetPaceDTO;
   emergency: ReportEmergencyFundDTO;
 };
@@ -352,6 +357,9 @@ export type ReportInstallmentDTO = {
   avgExpenseMinor: number | null;
   minSurplusMinor: number | null;
   historyComplete: boolean;
+  basisSource: ReportBasisSource;
+  basisMonths: number;
+  baselineExpenseMinor: number | null;
 };
 
 export type ReportIntelligenceDTO = {
