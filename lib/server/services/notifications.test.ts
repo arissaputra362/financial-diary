@@ -183,9 +183,57 @@ describe("NotificationService", () => {
     });
     expect(send.mock.calls[0]?.[1]).toMatchObject({
       title: "Tercatat Rp45.000 (Kopi Kenangan)",
+      body: "Masuk ke BCA Pribadi. Ketuk untuk cek atau ubah.",
       url: "/transactions?highlight=tx-1",
     });
     expect(enabled.id).toBeTruthy();
+  });
+
+  it("uses outgoing copy for MONEY_OUT auto-saved notifications", async () => {
+    await seedSubscription(fakeRepo.repo, { endpoint: "https://push.example/out" });
+
+    await service.notifyGmailAutoSaved(
+      { userId: USER_A, householdId: HOUSEHOLD },
+      {
+        transactionId: "tx-2",
+        amountMinor: 75_000,
+        merchant: "Kopi Kenangan",
+        walletName: "BCA Pribadi",
+        type: "MONEY_OUT",
+      },
+    );
+
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      title: "Tercatat Rp75.000 (Kopi Kenangan)",
+      body: "Keluar dari BCA Pribadi. Ketuk untuk cek atau ubah.",
+      url: "/transactions?highlight=tx-2",
+    });
+  });
+
+  it("keeps incoming copy for MONEY_IN and unspecified auto-saved notifications", async () => {
+    await seedSubscription(fakeRepo.repo, { endpoint: "https://push.example/in" });
+
+    await service.notifyGmailAutoSaved(
+      { userId: USER_A, householdId: HOUSEHOLD },
+      {
+        transactionId: "tx-3",
+        amountMinor: 90_000,
+        merchant: null,
+        walletName: "Jago Utama",
+        type: "MONEY_IN",
+      },
+    );
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      body: "Masuk ke Jago Utama. Ketuk untuk cek atau ubah.",
+    });
+
+    await service.notifyGmailAutoSaved(
+      { userId: USER_A, householdId: HOUSEHOLD },
+      { transactionId: "tx-4", amountMinor: 10_000, merchant: null, walletName: "Dompet" },
+    );
+    expect(send.mock.calls[1]?.[1]).toMatchObject({
+      body: "Masuk ke Dompet. Ketuk untuk cek atau ubah.",
+    });
   });
 
   it("sends needs-review notifications only to opted-in devices with a deep link", async () => {

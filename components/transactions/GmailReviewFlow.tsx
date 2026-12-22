@@ -27,6 +27,9 @@ function amountLabel(item: GmailSyncItemDTO): string {
 }
 
 function reasonPhrase(item: GmailSyncItemDTO): string {
+  if (item.extracted?.isCashWithdrawal) {
+    return "terdeteksi tarik tunai, pilih dompet fisik atau ubah ke uang keluar.";
+  }
   if (item.status === "DUPLICATE") return "mirip transaksi yang sudah ada.";
   switch (item.routingReason) {
     case "AMBIGUOUS_MULTIPLE_WALLETS":

@@ -24,6 +24,7 @@ import { categoriesForType, CATEGORY_LABELS } from "./categories";
 
 const INT32_MAX = 2_147_483_647;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const PHYSICAL_WALLET_PATTERN = /\b(?:tunai|cash|dompet\s+fisik|uang\s+fisik|kas)\b/i;
 
 function institutionLabel(item: GmailSyncItemDTO): string | null {
   const detected = item.detectedInstitutionKey;
@@ -66,16 +67,35 @@ export function GmailConfirmSheet({
   onSkipped: (message: string) => void;
 }) {
   const extracted = item.extracted;
-  const initialType: "MONEY_IN" | "MONEY_OUT" = extracted?.type ?? "MONEY_OUT";
+  const isCashWithdrawal = Boolean(extracted?.isCashWithdrawal);
+  const slipDirection: "MONEY_IN" | "MONEY_OUT" = extracted?.type ?? "MONEY_OUT";
+  const initialType: TransactionType = isCashWithdrawal ? "TRANSFER" : slipDirection;
   const initialCategory =
-    extracted?.category && categoriesForType(initialType).includes(extracted.category)
+    extracted?.category && categoriesForType(slipDirection).includes(extracted.category)
       ? extracted.category
       : "other";
   const resolvedWalletExists =
     item.resolvedWalletId !== null &&
     wallets.some((wallet) => wallet.id === item.resolvedWalletId);
   const initialWalletId = resolvedWalletExists ? (item.resolvedWalletId ?? "") : "";
-  const slipDirection: "MONEY_IN" | "MONEY_OUT" = extracted?.type ?? "MONEY_OUT";
+  const physicalWalletMatches = wallets.filter(
+    (wallet) =>
+      wallet.archivedAt === null &&
+      wallet.id !== initialWalletId &&
+      PHYSICAL_WALLET_PATTERN.test(wallet.name),
+  );
+  const initialPhysicalWalletId =
+    isCashWithdrawal && physicalWalletMatches.length === 1 ? physicalWalletMatches[0]!.id : "";
+  const defaultFromWalletId = isCashWithdrawal
+    ? initialWalletId
+    : slipDirection === "MONEY_OUT"
+      ? initialWalletId
+      : "";
+  const defaultToWalletId = isCashWithdrawal
+    ? initialPhysicalWalletId
+    : slipDirection === "MONEY_IN"
+      ? initialWalletId
+      : "";
 
   const [type, setType] = useState<TransactionType>(initialType);
   const [amountDigits, setAmountDigits] = useState(
@@ -88,13 +108,12 @@ export function GmailConfirmSheet({
   const [category, setCategory] = useState(initialCategory);
   const [occurredAt, setOccurredAt] = useState(extracted?.occurredAt ?? todayJakarta());
   const [merchant, setMerchant] = useState(extracted?.merchant ?? "");
-  const [walletId, setWalletId] = useState(initialWalletId);
-  const [fromWalletId, setFromWalletId] = useState(
-    slipDirection === "MONEY_OUT" ? initialWalletId : "",
-  );
-  const [toWalletId, setToWalletId] = useState(
-    slipDirection === "MONEY_IN" ? initialWalletId : "",
-  );
+  const [walletIdOverride, setWalletIdOverride] = useState<string | null>(null);
+  const [fromWalletIdOverride, setFromWalletIdOverride] = useState<string | null>(null);
+  const [toWalletIdOverride, setToWalletIdOverride] = useState<string | null>(null);
+  const walletId = walletIdOverride ?? initialWalletId;
+  const fromWalletId = fromWalletIdOverride ?? defaultFromWalletId;
+  const toWalletId = toWalletIdOverride ?? defaultToWalletId;
   const [rememberRule, setRememberRule] = useState(
     Boolean(item.detectedInstitutionKey || extracted?.sourceInstitution),
   );
@@ -122,14 +141,19 @@ export function GmailConfirmSheet({
   const changeType = (next: TransactionType) => {
     setType(next);
     if (next === "TRANSFER") {
-      if (slipDirection === "MONEY_IN") {
-        setToWalletId((current) => current || walletId);
-      } else {
-        setFromWalletId((current) => current || walletId);
+      if (slipDirection === "MONEY_IN" && !isCashWithdrawal) {
+        if (!toWalletId && walletId) setToWalletIdOverride(walletId);
+      } else if (!fromWalletId && walletId) {
+        setFromWalletIdOverride(walletId);
       }
     } else {
-      const directionWallet = slipDirection === "MONEY_IN" ? toWalletId : fromWalletId;
-      setWalletId((current) => current || directionWallet || fromWalletId || toWalletId);
+      const directionWallet = isCashWithdrawal
+        ? fromWalletId
+        : slipDirection === "MONEY_IN"
+          ? toWalletId
+          : fromWalletId;
+      const candidate = walletId || directionWallet || fromWalletId || toWalletId;
+      if (candidate) setWalletIdOverride(candidate);
       setCategory((current) => (categoriesForType(next).includes(current) ? current : "other"));
     }
     setFieldErrors((current) => {
@@ -271,15 +295,15 @@ export function GmailConfirmSheet({
       : walletId;
   const selectQuickWallet = (id: string) => {
     if (type === "TRANSFER") {
-      if (slipDirection === "MONEY_IN") {
-        setToWalletId(id);
-        setFromWalletId((current) => (current === id ? "" : current));
+      if (slipDirection === "MONEY_IN" && !isCashWithdrawal) {
+        setToWalletIdOverride(id);
+        if (fromWalletId === id) setFromWalletIdOverride("");
       } else {
-        setFromWalletId(id);
-        setToWalletId((current) => (current === id ? "" : current));
+        setFromWalletIdOverride(id);
+        if (toWalletId === id) setToWalletIdOverride("");
       }
     } else {
-      setWalletId(id);
+      setWalletIdOverride(id);
     }
     setFieldErrors((current) => {
       const nextErrors = { ...current };
@@ -378,7 +402,14 @@ export function GmailConfirmSheet({
               </button>
             ))}
           </div>
-          {type === "TRANSFER" ? (
+          {isCashWithdrawal ? (
+            <p className="mt-2 rounded-2xl bg-surface-subtle px-3.5 py-3 text-xs text-ink-2">
+              Slip tarik tunai diarahkan ke <strong className="text-ink">Transfer</strong> dari
+              dompet bank ke dompet fisik/tunai. Kamu tetap bisa mengubahnya ke{" "}
+              <strong className="text-ink">Uang keluar</strong> jika ingin dicatat sebagai
+              pengeluaran.
+            </p>
+          ) : type === "TRANSFER" ? (
             <p className="mt-2 text-xs text-ink-3">
               Pindah saldo antar dompet sendiri dicatat sebagai dua leg berpasangan tanpa mengubah
               total pemasukan atau pengeluaran.
@@ -469,7 +500,7 @@ export function GmailConfirmSheet({
                 label="Dompet asal"
                 value={fromWalletId}
                 onChange={(event) => {
-                  setFromWalletId(event.target.value);
+                  setFromWalletIdOverride(event.target.value);
                   setFieldErrors((current) => {
                     const nextErrors = { ...current };
                     delete nextErrors.fromWalletId;
@@ -486,7 +517,7 @@ export function GmailConfirmSheet({
                 label="Dompet tujuan"
                 value={toWalletId}
                 onChange={(event) => {
-                  setToWalletId(event.target.value);
+                  setToWalletIdOverride(event.target.value);
                   setFieldErrors((current) => {
                     const nextErrors = { ...current };
                     delete nextErrors.toWalletId;
@@ -507,7 +538,7 @@ export function GmailConfirmSheet({
               label="Dompet tujuan"
               value={walletId}
               onChange={(event) => {
-                setWalletId(event.target.value);
+                setWalletIdOverride(event.target.value);
                 setFieldErrors((current) => {
                   const nextErrors = { ...current };
                   delete nextErrors.walletId;

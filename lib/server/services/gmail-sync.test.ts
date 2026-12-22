@@ -610,6 +610,238 @@ describe("GmailSyncService auto-save rules", () => {
   });
 });
 
+describe("GmailSyncService cash withdrawal handling", () => {
+  it("forces cash withdrawal slips to NEEDS_REVIEW and normalizes a misread MONEY_IN to MONEY_OUT", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    (ctx.gmailApi.getMessage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...rawMessage(),
+      from: "BCA <notifikasi@bca.co.id>",
+      subject: "BCA - Tarik Tunai Berhasil",
+      snippet: "Tarik Tunai Berhasil Rp50.000 di ATM",
+      bodyText: "Tarik Tunai Berhasil Rp50.000 di ATM. Sumber dana rekening BCA *8821.",
+    });
+    ctx.parse.mockResolvedValue({
+      ok: true,
+      model: "fake-model",
+      extraction: extraction({
+        type: "MONEY_IN",
+        category: "income",
+        merchant: "ATM BCA",
+        confidence: 0.95,
+        isCashWithdrawal: false,
+      }),
+    } as never);
+
+    const result = await ctx.service.syncFromWebhook("aris@gmail.com", "200");
+
+    expect(result).toEqual({ processed: 1, autoSaved: 0, needsReview: 1, skipped: 0, failed: 0 });
+    expect(ctx.store.transactions).toHaveLength(0);
+    expect(ctx.store.gmailSyncItems[0]).toMatchObject({
+      status: "NEEDS_REVIEW",
+      resolvedWalletId: W_BCA_PRIBADI,
+      routingReason: "AUTO_MATCH_UNIQUE",
+      transactionId: null,
+    });
+    expect(ctx.store.gmailSyncItems[0]?.extractedJson).toMatchObject({
+      type: "MONEY_OUT",
+      category: "other",
+      isCashWithdrawal: true,
+      notes: null,
+    });
+    expect(ctx.notifications.notifyGmailNeedsReview).toHaveBeenCalledTimes(1);
+    expect(ctx.notifications.notifyGmailAutoSaved).not.toHaveBeenCalled();
+  });
+
+  it("keeps a valid MONEY_OUT category and still never auto-saves cash withdrawals", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    (ctx.gmailApi.getMessage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...rawMessage(),
+      from: "BCA <notifikasi@bca.co.id>",
+      subject: "Penarikan Tunai Berhasil",
+      snippet: "Penarikan tunai Rp200.000",
+      bodyText: "Penarikan tunai Rp200.000 dari rekening BCA.",
+    });
+    ctx.parse.mockResolvedValue({
+      ok: true,
+      model: "fake-model",
+      extraction: extraction({ type: "MONEY_OUT", category: "other", confidence: 0.95 }),
+    } as never);
+
+    const result = await ctx.service.syncFromWebhook("aris@gmail.com", "200");
+
+    expect(result).toMatchObject({ autoSaved: 0, needsReview: 1 });
+    expect(ctx.store.transactions).toHaveLength(0);
+    expect(ctx.store.gmailSyncItems[0]?.extractedJson).toMatchObject({
+      type: "MONEY_OUT",
+      category: "other",
+      isCashWithdrawal: true,
+    });
+  });
+
+  it("detects cash withdrawal text that only appears in a PDF attachment", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    extractPdfTextMock.mockResolvedValueOnce("Tarik Tunai Berhasil Rp50.000 di ATM BCA");
+    (ctx.gmailApi.getMessage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ...rawMessage(),
+      from: "BCA <notifikasi@bca.co.id>",
+      subject: "Notifikasi Transaksi BCA",
+      snippet: "Transaksi berhasil Rp50.000",
+      bodyText: "Transaksi berhasil Rp50.000",
+      attachments: [
+        {
+          attachmentId: "att-pdf-cash",
+          mimeType: "application/pdf",
+          filename: "slip.pdf",
+          sizeBytes: 1_024,
+        },
+      ],
+    });
+    (ctx.gmailApi.getAttachment as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Uint8Array([1, 2, 3]),
+    );
+    ctx.parse.mockResolvedValue({
+      ok: true,
+      model: "fake-model",
+      extraction: extraction({ type: "MONEY_OUT", category: "food", confidence: 0.95 }),
+    } as never);
+
+    const result = await ctx.service.syncFromWebhook("aris@gmail.com", "200");
+
+    expect(result).toMatchObject({ autoSaved: 0, needsReview: 1 });
+    expect(ctx.store.transactions).toHaveLength(0);
+    expect(ctx.store.gmailSyncItems[0]?.extractedJson).toMatchObject({
+      type: "MONEY_OUT",
+      category: "food",
+      isCashWithdrawal: true,
+    });
+  });
+
+  it("allows confirming a cash withdrawal as a TRANSFER from the bank wallet to the cash wallet", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    seedWallet(ctx.store, {
+      id: W_JAGO,
+      name: "Dompet Tunai",
+    });
+    const item = seedGmailSyncItem(ctx.store, {
+      connectionId: ctx.connection.id,
+      householdId: HOUSEHOLD,
+      userId: USER,
+      gmailMessageId: "msg-cash-transfer-1",
+      status: "NEEDS_REVIEW",
+      extractedJson: extraction({
+        type: "MONEY_OUT",
+        category: "other",
+        merchant: "ATM BCA",
+        isCashWithdrawal: true,
+      }),
+      detectedInstitutionKey: "bca",
+      detectedAccountLast4: "8821",
+      confidence: 0.95,
+    });
+
+    const result = await ctx.service.confirmItem(
+      { userId: USER, householdId: HOUSEHOLD },
+      item.id,
+      {
+        type: "TRANSFER",
+        amountMinor: 50_000,
+        occurredAt: TODAY,
+        merchant: "ATM BCA",
+        fromWalletId: W_BCA_PRIBADI,
+        toWalletId: W_JAGO,
+      },
+    );
+
+    expect(result.status).toBe(201);
+    const body = result.body as {
+      transaction: { type: string; source: string; category: string | null };
+      transactions: Array<{ type: string; wallet: { id: string } | null }>;
+      item: { status: string };
+    };
+    expect(body.transaction).toMatchObject({ type: "MONEY_OUT", source: "GMAIL", category: null });
+    expect(body.transactions).toHaveLength(2);
+    expect(body.transactions.map((row) => row.type).sort()).toEqual(["MONEY_IN", "MONEY_OUT"]);
+    expect(body.transactions.map((row) => row.wallet?.id).sort()).toEqual(
+      [W_BCA_PRIBADI, W_JAGO].sort(),
+    );
+    expect(body.item).toMatchObject({ status: "CONFIRMED" });
+    expect(ctx.store.transactions).toHaveLength(2);
+    expect(ctx.store.gmailWalletRules).toHaveLength(0);
+  });
+
+  it("allows confirming a cash withdrawal as MONEY_OUT instead", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    const item = seedGmailSyncItem(ctx.store, {
+      connectionId: ctx.connection.id,
+      householdId: HOUSEHOLD,
+      userId: USER,
+      gmailMessageId: "msg-cash-out-1",
+      status: "NEEDS_REVIEW",
+      extractedJson: extraction({
+        type: "MONEY_OUT",
+        category: "other",
+        merchant: "ATM BCA",
+        isCashWithdrawal: true,
+      }),
+      detectedInstitutionKey: "bca",
+      detectedAccountLast4: "8821",
+      confidence: 0.95,
+    });
+
+    const result = await ctx.service.confirmItem(
+      { userId: USER, householdId: HOUSEHOLD },
+      item.id,
+      {
+        type: "MONEY_OUT",
+        amountMinor: 50_000,
+        category: "other",
+        occurredAt: TODAY,
+        merchant: "ATM BCA",
+        walletId: W_BCA_PRIBADI,
+        rememberWalletRule: false,
+      },
+    );
+
+    expect(result.status).toBe(201);
+    const body = result.body as {
+      transaction: { type: string; category: string | null; wallet: { id: string } | null };
+      item: { status: string };
+    };
+    expect(body.transaction).toMatchObject({
+      type: "MONEY_OUT",
+      category: "other",
+      wallet: { id: W_BCA_PRIBADI },
+    });
+    expect(body.item).toMatchObject({ status: "CONFIRMED" });
+    expect(ctx.store.transactions).toHaveLength(1);
+  });
+});
+
 describe("GmailSyncService reauth, membership and review actions", () => {
   it("marks REAUTH_REQUIRED on invalid_grant and sends the reauth push exactly once", async () => {
     const ctx = setup();

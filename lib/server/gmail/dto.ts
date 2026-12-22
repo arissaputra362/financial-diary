@@ -56,6 +56,7 @@ export function extractedDTO(value: unknown): GmailExtractedDTO | null {
     sourceInstitution: data.sourceInstitution ?? null,
     accountLast4: data.accountLast4 ?? null,
     merchant: data.merchant ?? null,
+    isCashWithdrawal: data.isCashWithdrawal ?? false,
     confidence: data.confidence,
     notes: data.notes ?? null,
   };

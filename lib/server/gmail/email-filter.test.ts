@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  detectCashWithdrawal,
   evaluateSlipCandidate,
   isKnownInstitutionDomain,
   normalizeInstitutionKey,
@@ -71,6 +72,17 @@ describe("evaluateSlipCandidate", () => {
     expect(isKnownInstitutionDomain(null)).toBe(false);
   });
 
+  it("accepts cash withdrawal emails from banks outside the known catalog", () => {
+    const result = evaluateSlipCandidate({
+      sender: "notifikasi@bank-lain.example",
+      subject: "Tarik Tunai Berhasil",
+      snippet: "Penarikan tunai Rp500.000 berhasil",
+    });
+    expect(result.isCandidate).toBe(true);
+    expect(result.reason).toBe("TRANSACTION_KEYWORD");
+    expect(result.guessedInstitutionKey).toBeNull();
+  });
+
   it("rejects unrelated email without bank or transaction keywords", () => {
     const result = evaluateSlipCandidate({
       sender: "teman@example.com",
@@ -86,5 +98,26 @@ describe("evaluateSlipCandidate", () => {
     expect(normalizeInstitutionKey("BCA Pribadi")).toBe("bca");
     expect(normalizeInstitutionKey("GoPay")).toBe("gopay");
     expect(normalizeInstitutionKey("Bank Syariah Indonesia")).toBe("bsi");
+  });
+});
+
+describe("detectCashWithdrawal", () => {
+  it.each([
+    "BCA - Tarik Tunai Berhasil",
+    "Tarikan ATM sebesar Rp500.000",
+    "Penarikan tunai berhasil",
+    "Cash Withdrawal IDR 500,000",
+    "ATM Withdrawal successful",
+  ])("detects %s", (text) => {
+    expect(detectCashWithdrawal(text)).toBe(true);
+  });
+
+  it.each([
+    "Bukti Transfer BCA Rp50.000",
+    "Pembayaran berhasil di Kopi Kenangan",
+    "Pembayaran QRIS berhasil",
+    "Transaksi debit kartu",
+  ])("does not flag %s", (text) => {
+    expect(detectCashWithdrawal(text)).toBe(false);
   });
 });

@@ -89,15 +89,22 @@ export class NotificationService {
 
   async notifyGmailAutoSaved(
     actor: NotificationActor,
-    summary: { transactionId: string; amountMinor: number; merchant: string | null; walletName: string },
+    summary: {
+      transactionId: string;
+      amountMinor: number;
+      merchant: string | null;
+      walletName: string;
+      type?: "MONEY_IN" | "MONEY_OUT";
+    },
   ): Promise<{ sentCount: number; failedCount: number }> {
     const rows = (await this.repo.listActiveByUser(actor.householdId, actor.userId)).filter(
       (row) => row.notifyGmailAutoSaved,
     );
     const label = summary.merchant?.trim() || summary.walletName;
+    const direction = summary.type === "MONEY_OUT" ? "Keluar dari" : "Masuk ke";
     return this.deliver(rows, {
       title: `Tercatat ${formatIDR(summary.amountMinor)} (${label})`,
-      body: `Masuk ke ${summary.walletName}. Ketuk untuk cek atau ubah.`,
+      body: `${direction} ${summary.walletName}. Ketuk untuk cek atau ubah.`,
       url: `/transactions?highlight=${summary.transactionId}`,
       tag: `gmail-auto-${summary.transactionId}`,
     });

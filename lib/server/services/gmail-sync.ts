@@ -7,6 +7,7 @@ import type {
   TransactionDTO,
 } from "@/types/api";
 import { gmailParseExtractionSchema, type ConfirmGmailItemInput, type GmailItemsQueryInput } from "../contracts/gmail";
+import { MONEY_OUT_CATEGORIES } from "../contracts/transactions";
 import { conflict, notFound } from "../errors";
 import { computeRowFingerprint } from "../imports/fingerprint";
 import { dateOnlyToNoonJakarta } from "../jakarta";
@@ -23,6 +24,7 @@ import {
 import type { GmailConnectionRecord, GmailRepository } from "../repositories/gmail";
 import {
   detectBlacklistReason,
+  detectCashWithdrawal,
   evaluateSlipCandidate,
   extractSenderDomain,
   isKnownInstitutionDomain,
@@ -316,10 +318,24 @@ export class GmailSyncService {
     }
 
     /* extractGmailExtractionSchema guarantees these fields when isFinancialSlip=true. */
-    const type = extraction.type!;
+    const isCashWithdrawal =
+      Boolean(extraction.isCashWithdrawal) ||
+      detectCashWithdrawal(
+        [
+          message.subject,
+          message.bodyText || message.snippet,
+          extraction.merchant ?? "",
+          attachmentContent.pdfText ?? "",
+        ].join("\n"),
+      );
+    let type = extraction.type!;
+    let category = extraction.category!;
+    if (isCashWithdrawal) {
+      type = "MONEY_OUT";
+      if (!(MONEY_OUT_CATEGORIES as readonly string[]).includes(category)) category = "other";
+    }
     const amountMinor = extraction.amountMinor!;
     const occurredAt = extraction.occurredAt!;
-    const category = extraction.category!;
     const currencyCode = extraction.currencyCode!;
     const institutionKey = normalizeInstitutionKey(
       extraction.sourceInstitution || candidate.guessedInstitutionKey || "",
@@ -366,7 +382,8 @@ export class GmailSyncService {
       routing.walletId !== null &&
       currencyCode === "IDR" &&
       confidence >= connection.autoSaveMinConfidence &&
-      isKnownInstitutionDomain(senderDomain);
+      isKnownInstitutionDomain(senderDomain) &&
+      !isCashWithdrawal;
 
     let duplicate: { id: string } | null = null;
     if (routing.walletId && currencyCode === "IDR") {
@@ -393,7 +410,7 @@ export class GmailSyncService {
     }
 
     /* `notes` is an unnecessary free-text sink for prompt injection; never persist it. */
-    const storedExtraction = { ...extraction, notes: null };
+    const storedExtraction = { ...extraction, type, category, isCashWithdrawal, notes: null };
     const sharedFields = {
       extractedJson: storedExtraction,
       detectedInstitutionKey: institutionKey,
@@ -456,6 +473,7 @@ export class GmailSyncService {
         amountMinor,
         merchant: extraction.merchant ?? null,
         walletName,
+        type,
       });
     } else {
       counters.needsReview += 1;
