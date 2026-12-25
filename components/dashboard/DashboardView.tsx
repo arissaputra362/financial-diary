@@ -205,7 +205,6 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
 
   const firstName = displayName?.split(/\s+/u)[0] ?? null;
   const month = currentMonthKey();
-  const showMascot = !error;
   const sharedWarning = Boolean(
     data &&
       data.monthlyBudget.isSet &&
@@ -220,82 +219,53 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
       ? "mindful"
       : currentPose.mood;
   const activeWhisper = !balanceVisible ? "Saldo disembunyikan" : whisper;
+  const mascot = (
+    <div className="relative -mb-3 -mr-2.5 -mt-4 h-[132px] w-[132px] shrink-0 sm:h-[148px] sm:w-[148px]">
+      {activeWhisper ? (
+        <span
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute -top-7 right-1 z-20 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0e2a1c] shadow-floating-nav"
+        >
+          {activeWhisper}
+        </span>
+      ) : null}
+      <FinnyMascot
+        angle={finnyAngle}
+        mood={finnyMood}
+        lookOffset={lookOffset}
+        interactive
+        onTap={handleFinnyTap}
+        label="Sapa Finny"
+        className="h-full w-full cursor-pointer drop-shadow-[0_8px_14px_rgba(5,24,15,0.28)]"
+      />
+    </div>
+  );
 
   return (
-    <div className={showMascot && data ? "space-y-4 sm:space-y-5" : "space-y-5 sm:space-y-6"}>
-      {showMascot && data ? (
-        <header className="relative z-10 -mb-7 flex flex-col gap-0.5 px-1 sm:-mb-8">
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
-            <Link
-              href="/profile"
-              aria-label="Buka profil"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
-            >
-              <AvatarPreview
-                name={displayName ?? "Pengguna"}
-                src={avatarUrl}
-                className="rounded-full"
-                interactive={false}
-              />
-            </Link>
-          </div>
-          <div className="flex items-end justify-between gap-2">
-            <div className="min-w-0 flex-1 pb-9 sm:pb-10">
-              <h1 className="truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                {greetingForNow()}
-                {firstName ? `, ${firstName}` : ""}
-              </h1>
-              <p className="mt-1 text-xs text-ink-3 sm:text-sm">
-                {dateFormatter.format(new Date())}
-              </p>
-            </div>
-            <div className="relative shrink-0">
-              {activeWhisper ? (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className="pointer-events-none absolute right-[calc(100%-18px)] top-1 z-20 whitespace-nowrap rounded-full bg-navy px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-floating-nav sm:right-[calc(100%-16px)] sm:top-3 sm:px-3"
-                >
-                  {activeWhisper}
-                </span>
-              ) : null}
-              <FinnyMascot
-                angle={finnyAngle}
-                mood={finnyMood}
-                lookOffset={lookOffset}
-                interactive
-                onTap={handleFinnyTap}
-                label="Sapa Finny"
-                className="h-[136px] w-[136px] drop-shadow-[0_10px_16px_rgba(14,42,28,0.16)] sm:h-[164px] sm:w-[164px]"
-              />
-            </div>
-          </div>
-        </header>
-      ) : (
-        <header className="flex items-start justify-between gap-4 px-1">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
-            <h1 className="mt-1 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
-              {greetingForNow()}
-              {firstName ? `, ${firstName}` : ""}
-            </h1>
-            <p className="mt-1 text-xs text-ink-3 sm:text-sm">{dateFormatter.format(new Date())}</p>
-          </div>
-          <Link
-            href="/profile"
-            aria-label="Buka profil"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
-          >
-            <AvatarPreview
-              name={displayName ?? "Pengguna"}
-              src={avatarUrl}
-              className="rounded-full"
-              interactive={false}
-            />
-          </Link>
-        </header>
-      )}
+    <div className={data && !error ? "space-y-4 sm:space-y-5" : "space-y-5 sm:space-y-6"}>
+      <header className="flex items-start justify-between gap-4 px-1">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
+          <h1 className="mt-1 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            {greetingForNow()}
+            {firstName ? `, ${firstName}` : ""}
+          </h1>
+          <p className="mt-1 text-xs text-ink-3 sm:text-sm">{dateFormatter.format(new Date())}</p>
+        </div>
+        <Link
+          href="/profile"
+          aria-label="Buka profil"
+          className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring md:hidden"
+        >
+          <AvatarPreview
+            name={displayName ?? "Pengguna"}
+            src={avatarUrl}
+            className="rounded-full"
+            interactive={false}
+          />
+        </Link>
+      </header>
 
       {loading ? (
         <DashboardSkeleton />
@@ -321,7 +291,7 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
               wallets={data.wallets}
               visible={balanceVisible}
               onToggleVisible={handleToggleBalance}
-              dockedMascot
+              mascot={mascot}
             />
           </div>
 
