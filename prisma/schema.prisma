@@ -48,6 +48,7 @@ enum TransactionSource {
   OCR
   IMPORT
   GMAIL
+  ADJUSTMENT
 }
 
 enum GmailConnectionStatus {
@@ -330,9 +331,11 @@ model Transaction {
   occurredAt      DateTime          @map("occurred_at") @db.Timestamptz
   source          TransactionSource
   receiptId       String?           @map("receipt_id") @db.Uuid
-  transferGroupId String?           @map("transfer_group_id") @db.Uuid
-  importBatchId   String?           @map("import_batch_id") @db.Uuid
-  walletId        String            @map("wallet_id") @db.Uuid
+  transferGroupId    String?           @map("transfer_group_id") @db.Uuid
+  importBatchId      String?           @map("import_batch_id") @db.Uuid
+  adjustmentBatchId  String?           @map("adjustment_batch_id") @db.Uuid
+  excludeFromBudget  Boolean           @default(false) @map("exclude_from_budget")
+  walletId           String            @map("wallet_id") @db.Uuid
   deletedAt       DateTime?         @map("deleted_at") @db.Timestamptz
   deletedByUserId String?           @map("deleted_by_user_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
@@ -353,6 +356,7 @@ model Transaction {
   @@index([householdId, deletedAt, occurredAt(sort: Desc)])
   @@index([householdId, walletId, deletedAt, occurredAt(sort: Desc)])
   @@index([householdId, importBatchId, deletedAt], map: "transaction_household_import_batch_deleted_idx")
+  @@index([householdId, adjustmentBatchId, deletedAt], map: "transaction_household_adjustment_batch_deleted_idx")
   @@map("transaction")
 }
 

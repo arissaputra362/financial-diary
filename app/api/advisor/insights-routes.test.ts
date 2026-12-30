@@ -60,6 +60,7 @@ function buildHarness(providerResult?: import("@/lib/server/providers/advisor").
     notifications: {} as AuthenticatedContext["notifications"],
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    adjustments: {} as AuthenticatedContext["adjustments"],
   };
   return { context, store, insight };
 }

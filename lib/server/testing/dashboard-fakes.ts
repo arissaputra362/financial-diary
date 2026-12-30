@@ -164,6 +164,7 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
         .filter(
           (row) =>
             row.transferGroupId === null &&
+            !row.excludeFromBudget &&
             row.type === range.type &&
             row.occurredAt >= range.from &&
             row.occurredAt <= range.to,
@@ -188,7 +189,7 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
       ensureWallet(householdId);
       const totals = new Map<number, number>();
       for (const row of activeInHousehold(householdId)) {
-        if (row.type !== "MONEY_OUT" || row.transferGroupId !== null) continue;
+        if (row.type !== "MONEY_OUT" || row.transferGroupId !== null || row.excludeFromBudget) continue;
         if (row.occurredAt < range.from || row.occurredAt > range.to) continue;
         if (!matchesScope(row, scope)) continue;
         const key = row.occurredAt.getTime();
@@ -200,6 +201,29 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
     restore: notUsed,
     softDeleteGroup: notUsed,
     restoreGroup: notUsed,
+    async softDeleteAdjustmentBatch(householdId, batchId, userId) {
+      const rows = store.transactions.filter(
+        (row) =>
+          row.householdId === householdId &&
+          row.adjustmentBatchId === batchId &&
+          row.createdByUserId === userId &&
+          row.deletedAt === null,
+      );
+      for (const row of rows) {
+        row.deletedAt = new Date();
+        row.deletedByUserId = userId;
+      }
+      return rows.length;
+    },
+    async lastActiveTransactionAt(actor) {
+      const rows = activeInHousehold(actor.householdId)
+        .filter((row) => {
+          const wallet = store.wallets.find((item) => item.id === row.walletId);
+          return wallet ? wallet.scope === "SHARING" || wallet.createdByUserId === actor.userId : true;
+        })
+        .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+      return rows[0]?.occurredAt ?? null;
+    },
     listTrash: notUsed,
   };
 
@@ -419,6 +443,8 @@ export function fakeTransaction(overrides: Partial<TransactionRecord>): Transact
     source: "MANUAL",
     receiptId: null,
     transferGroupId: null,
+    adjustmentBatchId: null,
+    excludeFromBudget: false,
     walletId: DEFAULT_WALLET_ID,
     deletedAt: null,
     deletedByUserId: null,

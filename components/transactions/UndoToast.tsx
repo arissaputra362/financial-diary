@@ -10,6 +10,7 @@ export interface UndoToastProps {
   onExpire: () => void;
   onDismiss: () => void;
   seconds?: number;
+  undoLabel?: string;
 }
 
 const TOAST_SPRING = {
@@ -26,7 +27,7 @@ const TOAST_SPRING = {
   Tutup notifikasi ≥44 x 44 (SAV-17). Swipe horizontal atau ke bawah menutup
   toast tanpa membatalkan soft delete di server.
 */
-export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }: UndoToastProps) {
+export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5, undoLabel = "Undo" }: UndoToastProps) {
   const [remaining, setRemaining] = useState(seconds);
   const undoRef = useRef<HTMLButtonElement>(null);
   const onExpireRef = useRef(onExpire);
@@ -79,7 +80,7 @@ export function UndoToast({ message, onUndo, onExpire, onDismiss, seconds = 5 }:
         className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-[#DCFCE7] hover:bg-white/10"
       >
         <Undo2 className="h-4 w-4" aria-hidden="true" />
-        Undo ({remaining}s)
+        {undoLabel} ({remaining}s)
       </button>
       <button
         type="button"

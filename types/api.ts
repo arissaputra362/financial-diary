@@ -6,7 +6,7 @@
 */
 
 export type TransactionType = "MONEY_IN" | "MONEY_OUT" | "TRANSFER";
-export type TransactionSource = "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
+export type TransactionSource = "MANUAL" | "OCR" | "IMPORT" | "GMAIL" | "ADJUSTMENT";
 
 /* ── Wallets (T-009 / F6) ──────────────────────────────────────────── */
 
@@ -113,6 +113,8 @@ export type TransactionDTO = {
   source: TransactionSource | null;
   receiptId: string | null;
   transferGroupId: string | null;
+  adjustmentBatchId: string | null;
+  excludeFromBudget: boolean;
   /** Wallet the row belongs to; null on a redacted cross-scope generic row (A-39). */
   wallet: WalletRefDTO | null;
   deletedAt: string | null;
@@ -209,6 +211,8 @@ export type DashboardDTO = {
   personalSpending: DashboardSpendingDTO;
   goals: GoalSummaryDTO[];
   recentActivity: TransactionDTO[];
+  /** Jakarta calendar days since the latest active visible row, null when none. */
+  daysSinceLastTransaction: number | null;
 };
 
 /* ── Monthly report (feat-reporting, AC-F7-1..15) ───────────────────── */

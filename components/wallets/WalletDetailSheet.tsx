@@ -1,6 +1,7 @@
 "use client";
 
-import { Archive, Nfc, Pencil, RotateCcw, X } from "lucide-react";
+import Link from "next/link";
+import { Archive, Nfc, Pencil, RotateCcw, Scale, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { MotionSheet } from "@/components/ui/MotionSheet";
 import { formatIDR } from "@/lib/format";
@@ -98,6 +99,16 @@ export function WalletDetailSheet({ wallet, onClose, onEdit, onArchive, onRestor
         ) : null}
 
         <div className="mt-5 space-y-2 border-t border-row-divider pt-4">
+          {!archived ? (
+            <Link
+              href={`/wallet/adjust?walletId=${wallet.id}`}
+              onClick={onClose}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-input-border bg-card px-5 text-sm font-semibold text-ink transition-colors hover:bg-blue-wash"
+            >
+              <Scale className="h-4 w-4" aria-hidden="true" />
+              Sesuaikan saldo
+            </Link>
+          ) : null}
           {!archived && wallet.canEdit ? (
             <Button variant="secondary" className="w-full" onClick={() => onEdit(wallet)}>
               <Pencil className="h-4 w-4" aria-hidden="true" />

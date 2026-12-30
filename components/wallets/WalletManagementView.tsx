@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, ArrowUpRight, Eye, EyeOff, History } from "lucide-react";
+import { ArrowLeftRight, ArrowUpRight, Eye, EyeOff, History, Scale } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ConfirmActionDialog } from "@/components/ui/ConfirmActionDialog";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -21,7 +21,7 @@ type FormState = { open: boolean; mode: "create" | "edit"; wallet: WalletDTO | n
 /**
  * Dedicated wallet screen using the existing list and wallet management flows.
  * The hero keeps Pribadi and Bersama as two independent bands (never summed,
- * A-44) and offers the three frequent actions from the phase 2 mockup.
+ * A-44) and offers four frequent actions including balance adjustment.
  */
 export function WalletManagementView() {
   const { wallets, loading, error, reload } = useWallets("active");
@@ -140,7 +140,7 @@ export function WalletManagementView() {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Link
             href="/transactions?add=1&type=MONEY_IN"
             className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-white text-green transition-colors hover:bg-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -154,6 +154,13 @@ export function WalletManagementView() {
           >
             <ArrowLeftRight className="h-5 w-5" aria-hidden="true" />
             <span className="text-xs font-semibold">Transfer</span>
+          </Link>
+          <Link
+            href="/wallet/adjust"
+            className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-white/15 text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <Scale className="h-5 w-5" aria-hidden="true" />
+            <span className="text-xs font-semibold">Sesuaikan saldo</span>
           </Link>
           <Link
             href="/transactions"

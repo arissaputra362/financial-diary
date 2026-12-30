@@ -41,3 +41,10 @@ export function startOfJakartaDay(dateOnly: string): Date {
 export function endOfJakartaDay(dateOnly: string): Date {
   return new Date(`${dateOnly}T23:59:59.999${JAKARTA_OFFSET}`);
 }
+
+/** Whole calendar days between two `YYYY-MM-DD` dates (Asia/Jakarta calendar). */
+export function daysBetweenDateOnly(fromDateOnly: string, toDateOnly: string): number {
+  const from = Date.parse(`${fromDateOnly}T00:00:00Z`);
+  const to = Date.parse(`${toDateOnly}T00:00:00Z`);
+  return Math.round((to - from) / 86_400_000);
+}

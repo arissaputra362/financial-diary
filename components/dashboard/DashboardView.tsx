@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Camera, RefreshCw, Scale, Upload } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { FinnyMascot, type FinnyAngle, type FinnyMood } from "@/components/brand/FinnyMascot";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -284,7 +284,7 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
         </div>
       ) : data ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
-          <div className="order-1 lg:col-span-8 lg:self-stretch">
+          <div className="order-1 space-y-4 lg:col-span-8 lg:self-stretch">
             <BalanceHero
               sharedBalanceMinor={data.sharedBalanceMinor}
               personalBalanceMinor={data.personalBalanceMinor}
@@ -293,6 +293,37 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
               onToggleVisible={handleToggleBalance}
               mascot={mascot}
             />
+
+            {data.daysSinceLastTransaction !== null && data.daysSinceLastTransaction >= 7 ? (
+              <section
+                aria-label="Pengingat mencatat"
+                className="flex flex-col gap-3 rounded-card border border-success-border bg-mint p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink">
+                    Sudah {data.daysSinceLastTransaction} hari belum mencatat
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-2">
+                    Samakan saldo beberapa dompet sekaligus tanpa input satu per satu.
+                  </p>
+                </div>
+                <Link
+                  href="/wallet/adjust"
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-brand-green px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-green-hover"
+                >
+                  Sesuaikan saldo
+                </Link>
+              </section>
+            ) : null}
+
+            <section aria-label="Aksi cepat">
+              <div className="grid grid-cols-4 gap-2">
+                <QuickAction href="/transactions?add=1&scan=1" label="Scan struk" icon={Camera} />
+                <QuickAction href="/transactions?add=1&type=TRANSFER" label="Transfer" icon={ArrowLeftRight} />
+                <QuickAction href="/wallet/adjust" label="Sesuaikan saldo" icon={Scale} highlighted />
+                <QuickAction href="/transactions?import=1" label="Impor mutasi" icon={Upload} />
+              </div>
+            </section>
           </div>
 
           <div className="order-3 lg:order-2 lg:col-span-4 lg:self-stretch">
@@ -318,6 +349,32 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function QuickAction({
+  href,
+  label,
+  icon: Icon,
+  highlighted = false,
+}: {
+  href: string;
+  label: string;
+  icon: typeof Camera;
+  highlighted?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      className={
+        highlighted
+          ? "flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-success-border bg-mint px-1.5 py-2 text-center text-green transition-colors hover:bg-success-bg"
+          : "flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-card-border bg-card px-1.5 py-2 text-center text-ink-2 transition-colors hover:bg-surface-subtle"
+      }
+    >
+      <Icon className="h-5 w-5" aria-hidden="true" />
+      <span className="text-[11px] font-semibold leading-tight">{label}</span>
+    </Link>
   );
 }
 

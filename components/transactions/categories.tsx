@@ -5,7 +5,7 @@
 */
 
 import { Car, CurrencyCircleDollar, FilmSlate, ForkKnife, Gift, GraduationCap, Heart, Receipt, ShoppingBag, Tag } from "@phosphor-icons/react";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, Scale } from "lucide-react";
 import type { ReactNode } from "react";
 import type { TransactionType } from "@/types/api";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   income: "Pendapatan",
   gift_donation: "Hadiah/Donasi",
   other: "Lainnya",
+  adjustment: "Penyesuaian saldo",
 };
 
 export const MONEY_OUT_CATEGORIES = [
@@ -58,6 +59,7 @@ export function categoryGlyph(category: string | null | undefined): ReactNode {
     case "entertainment": return <FilmSlate {...props} />;
     case "income": return <CurrencyCircleDollar {...props} />;
     case "gift_donation": return <Gift {...props} />;
+    case "adjustment": return <Scale {...props} />;
     default: return <Tag {...props} />;
   }
 
@@ -75,6 +77,7 @@ export const CATEGORY_TONES: Record<string, string> = {
   income: "bg-category-emerald-bg text-category-emerald-text",
   gift_donation: "bg-category-teal-bg text-category-teal-text",
   other: "bg-category-slate-bg text-category-slate-text",
+  adjustment: "bg-category-emerald-bg text-category-emerald-text",
 };
 
 export function categoryTone(category: string | null | undefined): string {

@@ -139,6 +139,7 @@ function contextFor(userId: string, service: NotificationService): Authenticated
     notifications: service,
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    adjustments: {} as AuthenticatedContext["adjustments"],
   };
 }
 

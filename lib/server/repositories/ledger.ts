@@ -95,10 +95,11 @@ export interface WalletListFilters {
 
 /** Persisted row types. `TRANSFER` is input-only (AC-F3-3), never stored. */
 export type StoredTransactionType = "MONEY_IN" | "MONEY_OUT";
+export type StoredTransactionSource = "MANUAL" | "OCR" | "IMPORT" | "GMAIL" | "ADJUSTMENT";
 
 export interface ListFilters {
   type?: StoredTransactionType;
-  source?: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
+  source?: StoredTransactionSource;
   category?: string;
   categories?: string[];
   /** Case-insensitive search across merchant and note. */
@@ -140,10 +141,12 @@ export interface TransactionRecord {
   merchant: string | null;
   note: string | null;
   occurredAt: Date;
-  source: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
+  source: StoredTransactionSource;
   receiptId: string | null;
   transferGroupId: string | null;
   importBatchId?: string | null;
+  adjustmentBatchId?: string | null;
+  excludeFromBudget?: boolean;
   walletId: string;
   deletedAt: Date | null;
   deletedByUserId: string | null;
@@ -168,10 +171,12 @@ export interface TransactionRepository {
     merchant?: string | null;
     note?: string | null;
     occurredAt: Date;
-    source: "MANUAL" | "OCR" | "IMPORT" | "GMAIL";
+    source: StoredTransactionSource;
     receiptId?: string | null;
     transferGroupId?: string | null;
     importBatchId?: string | null;
+    adjustmentBatchId?: string | null;
+    excludeFromBudget?: boolean;
     walletId: string;
   }): Promise<TransactionRecord>;
   /** Updates one active, wallet-visible row without changing its identity/source. */
@@ -212,6 +217,10 @@ export interface TransactionRepository {
   /** Atomic pair trash/restore over (household_id, transfer_group_id) (A-40). */
   softDeleteGroup(householdId: string, transferGroupId: string, userId: string): Promise<number>;
   restoreGroup(householdId: string, transferGroupId: string): Promise<number>;
+  /** Soft-delete every active row of one adjustment batch owned by the actor. */
+  softDeleteAdjustmentBatch(householdId: string, batchId: string, userId: string): Promise<number>;
+  /** Latest active occurredAt visible to the actor, or null when none exists. */
+  lastActiveTransactionAt(actor: WalletActor): Promise<Date | null>;
   listTrash(actor: WalletActor, cursor?: string | null, limit?: number): Promise<Paged<TransactionRecord>>;
   sumByType(householdId: string, range: { type: "MONEY_IN" | "MONEY_OUT"; from: Date; to: Date }, scope?: AggregateScope): Promise<number>;
   /** Shared budget usage for transfer out legs whose paired inflow enters a personal wallet. */
@@ -627,6 +636,21 @@ export function createTransactionRepository(db: Db): TransactionRepository {
       });
       return result.count;
     },
+    async softDeleteAdjustmentBatch(householdId, batchId, userId) {
+      const result = await db.transaction.updateMany({
+        where: { householdId, adjustmentBatchId: batchId, createdByUserId: userId, deletedAt: null },
+        data: { deletedAt: new Date(), deletedByUserId: userId },
+      });
+      return result.count;
+    },
+    async lastActiveTransactionAt(actor) {
+      const row = await db.transaction.findFirst({
+        where: { householdId: actor.householdId, ...ACTIVE, ...visibility(actor) },
+        orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+        select: { occurredAt: true },
+      });
+      return row?.occurredAt ?? null;
+    },
     async listTrash(actor, cursor, limit = 20) {
       const rows = await db.transaction.findMany({
         where: { householdId: actor.householdId, deletedAt: { not: null }, ...visibility(actor) },
@@ -651,6 +675,7 @@ export function createTransactionRepository(db: Db): TransactionRepository {
           ...scopeFilter(scope),
           type: range.type,
           transferGroupId: null,
+          excludeFromBudget: false,
           occurredAt: { gte: range.from, lte: range.to },
         },
         _sum: { amountMinor: true },
@@ -697,6 +722,7 @@ export function createTransactionRepository(db: Db): TransactionRepository {
           ...scopeFilter(scope),
           type: "MONEY_OUT",
           transferGroupId: null,
+          excludeFromBudget: false,
           occurredAt: { gte: range.from, lte: range.to },
         },
         _sum: { amountMinor: true },
@@ -710,6 +736,7 @@ export function createTransactionRepository(db: Db): TransactionRepository {
           ...ACTIVE,
           type: "MONEY_OUT",
           transferGroupId: null,
+          excludeFromBudget: false,
           occurredAt: { gte: range.from, lte: range.to },
           wallet: {
             is: {

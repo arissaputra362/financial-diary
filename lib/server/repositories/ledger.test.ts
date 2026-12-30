@@ -131,6 +131,35 @@ describe("TransactionRepository", () => {
     });
   });
 
+
+  it("excludes budget-excluded rows from budget and dashboard spending aggregates", async () => {
+    const { db, captured } = makeDb();
+    const repo = createTransactionRepository(db);
+    const range = { from: new Date("2026-10-01"), to: new Date("2026-10-31") };
+    await repo.sumByType(HOUSEHOLD_A, { type: "MONEY_OUT", ...range });
+    expect(captured.transactionWhere).toMatchObject({ excludeFromBudget: false });
+    await repo.listByDay(HOUSEHOLD_A, range);
+    expect(captured.transactionWhere).toMatchObject({ excludeFromBudget: false });
+    await repo.listDashboardSpending!(actorA, range);
+    expect(captured.transactionWhere).toMatchObject({ excludeFromBudget: false });
+  });
+
+  it("undoes an adjustment batch only for its creator within the household", async () => {
+    const { db } = makeDb();
+    const updateMany = db.transaction.updateMany as ReturnType<typeof vi.fn>;
+    await createTransactionRepository(db).softDeleteAdjustmentBatch(HOUSEHOLD_A, "batch-1", USER);
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          householdId: HOUSEHOLD_A,
+          adjustmentBatchId: "batch-1",
+          createdByUserId: USER,
+          deletedAt: null,
+        }),
+      }),
+    );
+  });
+
   it("denies cross-household reads by id (extended-unique where)", async () => {
     const { db, captured } = makeDb();
     await createTransactionRepository(db).findById(actorA, "tx-1");

@@ -9,7 +9,7 @@
   applies the A-39 redaction.
 */
 
-import { jakartaDateOnly } from "../jakarta";
+import { daysBetweenDateOnly, jakartaDateOnly } from "../jakarta";
 import { roundMoneyValue } from "@/lib/money-input";
 import type { GoalRepository, TransactionRepository, WalletActor, WalletRepository } from "../repositories/ledger";
 import type { DashboardDTO, GoalSummaryDTO, SpendingDayDTO, WalletCardDTO } from "@/types/api";
@@ -54,6 +54,7 @@ export class DashboardService {
       spendingRows,
       goalRows,
       activity,
+      lastActivityAt,
     ] = await Promise.all([
       timed("wallets", this.repos.wallet.list(actor, "all")),
       timed("balances", this.repos.wallet.balances(actor.householdId)),
@@ -81,6 +82,7 @@ export class DashboardService {
           ])),
       timed("goals", this.goals.listActive(actor.householdId)),
       timed("activity", this.repos.transaction.listActive(actor, { limit: RECENT_ACTIVITY_LIMIT })),
+      timed("lastActivity", this.repos.transaction.lastActiveTransactionAt(actor)),
     ]);
 
     const balanceMap = new Map(balances.map((row) => [row.walletId, row.balanceMinor]));
@@ -125,6 +127,9 @@ export class DashboardService {
       "decorateActivity",
       decorateTransactionRows(this.repos, actor, activity.rows),
     );
+    const daysSinceLastTransaction = lastActivityAt
+      ? Math.max(0, daysBetweenDateOnly(jakartaDateOnly(lastActivityAt), jakartaDateOnly(now)))
+      : null;
     console.info("dashboard_timing", {
       timings: Object.fromEntries(
         Object.entries(timings).map(([name, duration]) => [name, Number(duration.toFixed(1))]),
@@ -152,6 +157,7 @@ export class DashboardService {
       },
       goals: goalRows.map(toGoalSummaryDTO),
       recentActivity,
+      daysSinceLastTransaction,
     };
   }
 }

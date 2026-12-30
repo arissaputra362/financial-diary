@@ -131,7 +131,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
       );
       const moneyInMinor = transactions.reduce((sum, row) => {
         if (row.type !== "MONEY_IN") return sum;
-        if (row.transferGroupId === null) return sum + row.amountMinor;
+        if (row.transferGroupId === null) return row.excludeFromBudget ? sum : sum + row.amountMinor;
         const pairedWalletSelected = store.transactions.some((peer) =>
           peer.id !== row.id && peer.transferGroupId === row.transferGroupId && peer.deletedAt === null && periodIds.has(peer.walletId),
         );
@@ -139,7 +139,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
       }, 0);
       const moneyOutMinor = transactions.reduce((sum, row) => {
         if (row.type !== "MONEY_OUT") return sum;
-        if (row.transferGroupId === null) return sum + row.amountMinor;
+        if (row.transferGroupId === null) return row.excludeFromBudget ? sum : sum + row.amountMinor;
         const pairedWalletSelected = store.transactions.some((peer) =>
           peer.id !== row.id && peer.transferGroupId === row.transferGroupId && peer.deletedAt === null && periodIds.has(peer.walletId),
         );
@@ -193,11 +193,12 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
         .filter((wallet) => wallet.createdAt.getTime() >= period.start.getTime())
         .reduce((total, wallet) => total + wallet.openingBalanceMinor, 0);
 
+      const netMinor = netOf(periodTx);
       const moneyInMinor = periodTx
-        .filter((row) => row.transferGroupId === null && row.type === "MONEY_IN")
+        .filter((row) => row.transferGroupId === null && row.type === "MONEY_IN" && !row.excludeFromBudget)
         .reduce((total, row) => total + row.amountMinor, 0);
       const moneyOutMinor = periodTx
-        .filter((row) => row.transferGroupId === null && row.type === "MONEY_OUT")
+        .filter((row) => row.transferGroupId === null && row.type === "MONEY_OUT" && !row.excludeFromBudget)
         .reduce((total, row) => total + row.amountMinor, 0);
       const isCrossingTransfer = (row: TransactionRecord, selection: Set<string>) =>
         row.transferGroupId !== null && !store.transactions.some((peer) =>
@@ -221,11 +222,12 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
       const prevNewOpening = prevWallets
         .filter((wallet) => wallet.createdAt.getTime() >= previous.start.getTime())
         .reduce((total, wallet) => total + wallet.openingBalanceMinor, 0);
+      const prevNet = netOf(prevTx);
       const prevMoneyIn = prevTx
-        .filter((row) => row.transferGroupId === null && row.type === "MONEY_IN")
+        .filter((row) => row.transferGroupId === null && row.type === "MONEY_IN" && !row.excludeFromBudget)
         .reduce((total, row) => total + row.amountMinor, 0);
       const prevMoneyOut = prevTx
-        .filter((row) => row.transferGroupId === null && row.type === "MONEY_OUT")
+        .filter((row) => row.transferGroupId === null && row.type === "MONEY_OUT" && !row.excludeFromBudget)
         .reduce((total, row) => total + row.amountMinor, 0);
       const prevTransferIn = prevTx
         .filter((row) => row.transferGroupId !== null && row.type === "MONEY_IN" &&
@@ -238,7 +240,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
 
       const categoryMap = new Map<string, ReportCategorySum>();
       for (const row of periodTx) {
-        if (row.transferGroupId !== null) continue;
+        if (row.transferGroupId !== null || row.excludeFromBudget) continue;
         const key = `${row.type}:${row.category ?? ""}`;
         const current = categoryMap.get(key);
         if (current) current.amountMinor += row.amountMinor;
@@ -277,14 +279,14 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
           ),
       );
 
-      const previousClosing =
-        prevOpening + prevNewOpening + prevMoneyIn - prevMoneyOut + prevTransferIn - prevTransferOut;
+      const previousClosing = prevOpening + prevNewOpening + prevNet;
 
       return {
         openingMinor,
         newWalletOpeningMinor,
         moneyInMinor,
         moneyOutMinor,
+        netMinor,
         transferInMinor,
         transferOutMinor,
         transactionCount: periodTx.length,
@@ -294,6 +296,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
         previous: {
           hasData: prevTx.length > 0,
           closingMinor: previousClosing,
+          netMinor: prevNet,
           moneyInMinor: prevMoneyIn,
           moneyOutMinor: prevMoneyOut,
           transferInMinor: prevTransferIn,
@@ -312,7 +315,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
       const rows = activeInPeriod(store.transactions, ids, period.start, period.end);
       const map = new Map<string, { type: "MONEY_IN" | "MONEY_OUT"; category: string | null; amountMinor: number; count: number }>();
       for (const row of rows) {
-        if (row.transferGroupId !== null) continue;
+        if (row.transferGroupId !== null || row.excludeFromBudget) continue;
         const key = `${row.type}:${row.category ?? ""}`;
         const current = map.get(key);
         if (current) {
@@ -346,7 +349,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
         count: number;
       }>();
       for (const row of rows) {
-        if (row.transferGroupId !== null) continue;
+        if (row.transferGroupId !== null || row.excludeFromBudget) continue;
         const month = jakartaDateOnly(row.occurredAt).slice(0, 7);
         const key = `${month}:${row.type}:${row.category ?? ""}`;
         const current = map.get(key);
@@ -376,7 +379,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
       const rows = activeInPeriod(store.transactions, ids, period.start, period.end);
       const map = new Map<string, { label: string; month: string; amountMinor: number }>();
       for (const row of rows) {
-        if (row.transferGroupId !== null || row.type !== "MONEY_OUT") continue;
+        if (row.transferGroupId !== null || row.type !== "MONEY_OUT" || row.excludeFromBudget) continue;
         const label = row.merchant?.trim() || row.note?.trim() || row.category;
         if (!label) continue;
         const month = jakartaDateOnly(row.occurredAt).slice(0, 7);
@@ -405,7 +408,7 @@ export function createReportFake(store: DashboardFakeStore): ReportRepository {
         const periodRows = activeInPeriod(store.transactions, walletIds, start, end);
         const regularSpentMinor = periodRows.reduce(
           (sum, transaction) =>
-            transaction.type === "MONEY_OUT" && transaction.transferGroupId === null
+            transaction.type === "MONEY_OUT" && transaction.transferGroupId === null && !transaction.excludeFromBudget
               ? sum + transaction.amountMinor
               : sum,
           0,

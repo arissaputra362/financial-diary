@@ -249,10 +249,7 @@ export class ReportService {
     const closingMinor = roundMoneyValue(
       aggregate.openingMinor +
       aggregate.newWalletOpeningMinor +
-      aggregate.moneyInMinor -
-      aggregate.moneyOutMinor +
-      aggregate.transferInMinor -
-      aggregate.transferOutMinor,
+      aggregate.netMinor,
     );
     const selectedWallet = options.walletId ? wallets[0] : options.walletIds?.length === 1 ? wallets[0] : undefined;
 

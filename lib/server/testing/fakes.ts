@@ -122,6 +122,8 @@ function transactionApis(store: FakeStore): TransactionRepository {
       receiptId: data.receiptId ?? null,
       transferGroupId: data.transferGroupId ?? null,
       importBatchId: data.importBatchId ?? null,
+      adjustmentBatchId: data.adjustmentBatchId ?? null,
+      excludeFromBudget: data.excludeFromBudget ?? false,
     };
     store.transactions.push(row);
     return row;
@@ -205,6 +207,27 @@ function transactionApis(store: FakeStore): TransactionRepository {
       }
       return legs.length;
     },
+    async softDeleteAdjustmentBatch(householdId, batchId, userId) {
+      const rows = store.transactions.filter(
+        (row) =>
+          row.householdId === householdId &&
+          row.adjustmentBatchId === batchId &&
+          row.createdByUserId === userId &&
+          row.deletedAt === null,
+      );
+      for (const row of rows) {
+        row.deletedAt = new Date();
+        row.deletedByUserId = userId;
+      }
+      return rows.length;
+    },
+    async lastActiveTransactionAt(actor) {
+      const rows = store.transactions
+        .filter((row) => row.householdId === actor.householdId && row.deletedAt === null)
+        .filter((row) => walletVisible(store, actor, row.walletId))
+        .sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+      return rows[0]?.occurredAt ?? null;
+    },
     async listTrash(actor) {
       const rows = store.transactions
         .filter((row) => row.householdId === actor.householdId && row.deletedAt !== null)
@@ -221,6 +244,7 @@ function transactionApis(store: FakeStore): TransactionRepository {
           row.deletedAt === null &&
           row.type === range.type &&
           row.transferGroupId === null &&
+          !row.excludeFromBudget &&
           row.occurredAt.getTime() >= range.from.getTime() &&
           row.occurredAt.getTime() <= range.to.getTime()
         ) {
@@ -246,8 +270,20 @@ function transactionApis(store: FakeStore): TransactionRepository {
         .filter((row) => store.wallets.find((wallet) => wallet.id === row.walletId)?.scope === "SHARING")
         .reduce((sum, row) => sum + row.amountMinor, 0);
     },
-    async listByDay() {
-      return [];
+    async listByDay(householdId, range, scope) {
+      const totals = new Map<number, number>();
+      for (const row of store.transactions) {
+        if (row.householdId !== householdId || row.deletedAt !== null || row.excludeFromBudget) continue;
+        if (row.type !== "MONEY_OUT" || row.transferGroupId !== null) continue;
+        if (row.occurredAt < range.from || row.occurredAt > range.to) continue;
+        if (scope?.walletScope) {
+          const wallet = store.wallets.find((item) => item.id === row.walletId);
+          if (!wallet || wallet.scope !== scope.walletScope) continue;
+        }
+        const key = row.occurredAt.getTime();
+        totals.set(key, (totals.get(key) ?? 0) + row.amountMinor);
+      }
+      return [...totals.entries()].map(([time, amountMinor]) => ({ date: new Date(time), amountMinor }));
     },
   };
 }

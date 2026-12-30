@@ -69,13 +69,17 @@ export function TransactionDetailSheet({
 
   const transfer = row ? isTransferLeg(row) : false;
   const generic = row ? row.wallet === null && row.source === null : false;
+  const isAdjustment = row?.source === "ADJUSTMENT";
+  const editable = Boolean(row) && !transfer && !generic && !isAdjustment;
   const isIncome = row?.type === "MONEY_IN";
   const title = row
     ? generic
       ? isIncome
         ? "Transfer dari dompet pribadi"
         : "Transfer ke dompet pribadi"
-      : row.merchant ?? row.note ?? (transfer ? "Transfer antar dompet" : categoryLabel(row.category))
+      : isAdjustment
+        ? "Penyesuaian saldo"
+        : row.merchant ?? row.note ?? (transfer ? "Transfer antar dompet" : categoryLabel(row.category))
     : "";
   const showTransfer = transfer || generic;
   const signedAmount = row
@@ -189,8 +193,13 @@ export function TransactionDetailSheet({
               </span>
             </DetailRow>
           ) : null}
+          {isAdjustment ? (
+            <DetailRow label="Dampak budget">
+              {row.excludeFromBudget ? "Dikecualikan dari budget" : "Masuk hitungan budget"}
+            </DetailRow>
+          ) : null}
           <DetailRow label="Sumber">
-            {row.source === "OCR" ? "Scan struk" : row.source === "IMPORT" ? "Impor mutasi" : row.source === "GMAIL" ? "Dari Gmail" : row.source === "MANUAL" ? "Isi manual" : "Aktivitas umum"}
+            {row.source === "OCR" ? "Scan struk" : row.source === "IMPORT" ? "Impor mutasi" : row.source === "GMAIL" ? "Dari Gmail" : row.source === "MANUAL" ? "Isi manual" : row.source === "ADJUSTMENT" ? "Penyesuaian saldo" : "Aktivitas umum"}
           </DetailRow>
           {row.receiptId ? (
             <DetailRow label="Struk">
@@ -213,8 +222,8 @@ export function TransactionDetailSheet({
         <div className="mt-5 border-t border-row-divider pt-4">
           {mode === "active" ? (
             <>
-              <div className={transfer ? "" : "grid grid-cols-2 gap-2"}>
-                {!transfer ? (
+              <div className={editable ? "grid grid-cols-2 gap-2" : ""}>
+                {editable ? (
                   <Button
                     ref={editTriggerRef}
                     className="w-full"

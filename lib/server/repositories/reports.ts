@@ -36,6 +36,8 @@ export interface ReportAggregate {
   newWalletOpeningMinor: number;
   moneyInMinor: number;
   moneyOutMinor: number;
+  /** Net of every active period row, including budget-excluded adjustments. */
+  netMinor: number;
   transferInMinor: number;
   transferOutMinor: number;
   transactionCount: number;
@@ -45,6 +47,7 @@ export interface ReportAggregate {
   previous: {
     hasData: boolean;
     closingMinor: number;
+    netMinor: number;
     moneyInMinor: number;
     moneyOutMinor: number;
     transferInMinor: number;
@@ -142,6 +145,8 @@ type TotalRow = {
   prev_transfer_in: string;
   prev_transfer_out: string;
   prev_tx_count: string;
+  net: string;
+  prev_net: string;
   has_backdated_new_wallet: boolean;
 };
 
@@ -282,6 +287,7 @@ export function createReportRepository(db: Db): ReportRepository {
         totals AS (
           SELECT
             COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_IN'
+                              AND t.exclude_from_budget = false
                               THEN t.amount_minor END), 0)::numeric
             + COALESCE(SUM(CASE WHEN t.transfer_group_id IS NOT NULL AND t.type::text = 'MONEY_IN'
                                  AND NOT EXISTS (
@@ -293,6 +299,7 @@ export function createReportRepository(db: Db): ReportRepository {
                                      AND peer.wallet_id IN (SELECT id FROM period_wallets)
                                  ) THEN t.amount_minor END), 0)::numeric AS money_in,
             COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_OUT'
+                              AND t.exclude_from_budget = false
                               THEN t.amount_minor END), 0)::numeric
             + COALESCE(SUM(CASE WHEN t.transfer_group_id IS NOT NULL AND t.type::text = 'MONEY_OUT'
                                  AND NOT EXISTS (
@@ -405,9 +412,12 @@ export function createReportRepository(db: Db): ReportRepository {
           period_totals AS (
             SELECT
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_IN'
+                                AND t.exclude_from_budget = false
                                 THEN t.amount_minor END), 0)::numeric AS money_in,
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_OUT'
+                                AND t.exclude_from_budget = false
                                 THEN t.amount_minor END), 0)::numeric AS money_out,
+              COALESCE(SUM(CASE WHEN t.type::text = 'MONEY_IN' THEN t.amount_minor ELSE -t.amount_minor END), 0)::numeric AS net,
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NOT NULL AND t.type::text = 'MONEY_IN'
                                 AND (${!hasTransferWalletSelection} OR NOT EXISTS (
                                   SELECT 1 FROM "transaction" peer
@@ -450,9 +460,12 @@ export function createReportRepository(db: Db): ReportRepository {
           prev_totals AS (
             SELECT
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_IN'
+                                AND t.exclude_from_budget = false
                                 THEN t.amount_minor END), 0)::numeric AS money_in,
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NULL AND t.type::text = 'MONEY_OUT'
+                                AND t.exclude_from_budget = false
                                 THEN t.amount_minor END), 0)::numeric AS money_out,
+              COALESCE(SUM(CASE WHEN t.type::text = 'MONEY_IN' THEN t.amount_minor ELSE -t.amount_minor END), 0)::numeric AS net,
               COALESCE(SUM(CASE WHEN t.transfer_group_id IS NOT NULL AND t.type::text = 'MONEY_IN'
                                 AND (${!hasTransferWalletSelection} OR NOT EXISTS (
                                   SELECT 1 FROM "transaction" peer
@@ -500,6 +513,8 @@ export function createReportRepository(db: Db): ReportRepository {
             prev_totals.transfer_in::text AS prev_transfer_in,
             prev_totals.transfer_out::text AS prev_transfer_out,
             prev_totals.tx_count::text AS prev_tx_count,
+            period_totals.net::text AS net,
+            prev_totals.net::text AS prev_net,
             backdate.has_backdated_new_wallet
           FROM opening, new_wallet, period_totals, prev_opening, prev_new_wallet, prev_totals, backdate
         `,
@@ -622,12 +637,15 @@ export function createReportRepository(db: Db): ReportRepository {
       const prevMoneyOut = minor(totals?.prev_money_out);
       const prevTransferIn = minor(totals?.prev_transfer_in);
       const prevTransferOut = minor(totals?.prev_transfer_out);
+      const netMinor = minor(totals?.net);
+      const prevNet = minor(totals?.prev_net);
 
       return {
         openingMinor,
         newWalletOpeningMinor,
         moneyInMinor,
         moneyOutMinor,
+        netMinor,
         transferInMinor,
         transferOutMinor,
         transactionCount: minor(totals?.tx_count),
@@ -643,8 +661,8 @@ export function createReportRepository(db: Db): ReportRepository {
         })),
         previous: {
           hasData: minor(totals?.prev_tx_count) > 0,
-          closingMinor:
-            prevOpening + prevNewOpening + prevMoneyIn - prevMoneyOut + prevTransferIn - prevTransferOut,
+          closingMinor: prevOpening + prevNewOpening + prevNet,
+          netMinor: prevNet,
           moneyInMinor: prevMoneyIn,
           moneyOutMinor: prevMoneyOut,
           transferInMinor: prevTransferIn,
@@ -685,6 +703,7 @@ export function createReportRepository(db: Db): ReportRepository {
           AND t.occurred_at >= ${period.start}::timestamptz
           AND t.occurred_at <= ${period.end}::timestamptz
           AND t.transfer_group_id IS NULL
+          AND t.exclude_from_budget = false
         GROUP BY t.type, t.category
       `;
       return rows.map((row) => ({
@@ -728,6 +747,7 @@ export function createReportRepository(db: Db): ReportRepository {
           AND t.occurred_at >= ${period.start}::timestamptz
           AND t.occurred_at <= ${period.end}::timestamptz
           AND t.transfer_group_id IS NULL
+          AND t.exclude_from_budget = false
         GROUP BY 1, 2, 3
       `;
       return rows.map((row) => ({
@@ -779,6 +799,7 @@ export function createReportRepository(db: Db): ReportRepository {
             AND t.occurred_at <= ${period.end}::timestamptz
             AND t.transfer_group_id IS NULL
             AND t.type::text = 'MONEY_OUT'
+            AND t.exclude_from_budget = false
         ) labeled
         WHERE label IS NOT NULL
         GROUP BY label, month
