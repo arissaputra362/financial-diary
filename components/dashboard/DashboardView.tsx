@@ -284,15 +284,17 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
         </div>
       ) : data ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start lg:gap-5">
-          <div className="order-1 space-y-4 lg:col-span-8 lg:self-stretch">
-            <BalanceHero
-              sharedBalanceMinor={data.sharedBalanceMinor}
-              personalBalanceMinor={data.personalBalanceMinor}
-              wallets={data.wallets}
-              visible={balanceVisible}
-              onToggleVisible={handleToggleBalance}
-              mascot={mascot}
-            />
+          <div className="order-1 flex flex-col gap-4 lg:col-span-8 lg:self-stretch">
+            <div className="flex-1">
+              <BalanceHero
+                sharedBalanceMinor={data.sharedBalanceMinor}
+                personalBalanceMinor={data.personalBalanceMinor}
+                wallets={data.wallets}
+                visible={balanceVisible}
+                onToggleVisible={handleToggleBalance}
+                mascot={mascot}
+              />
+            </div>
 
             {data.daysSinceLastTransaction !== null && data.daysSinceLastTransaction >= 7 ? (
               <section

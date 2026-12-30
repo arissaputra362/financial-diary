@@ -28,7 +28,8 @@ function budgetLine(label: string, budget: MonthlyBudgetDTO | null, outflow: num
     return `${label}: budget belum diatur`;
   }
   const after = budget.remainingMinor - outflow;
-  return `${label}: ${formatIDR(budget.remainingMinor)} → ${formatIDR(after)}`;
+  const afterLabel = after < 0 ? `Lewat ${formatIDR(Math.abs(after))}` : formatIDR(after);
+  return `${label}: ${formatIDR(budget.remainingMinor)} → ${afterLabel}`;
 }
 
 export function AdjustmentConfirmSheet({

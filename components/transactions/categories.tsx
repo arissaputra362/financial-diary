@@ -59,7 +59,7 @@ export function categoryGlyph(category: string | null | undefined): ReactNode {
     case "entertainment": return <FilmSlate {...props} />;
     case "income": return <CurrencyCircleDollar {...props} />;
     case "gift_donation": return <Gift {...props} />;
-    case "adjustment": return <Scale {...props} />;
+    case "adjustment": return <Scale className="h-5 w-5" aria-hidden="true" />;
     default: return <Tag {...props} />;
   }
 

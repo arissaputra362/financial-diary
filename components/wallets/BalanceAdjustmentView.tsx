@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { apiRequest, idempotencyHeaders } from "@/lib/api-client";
 import { todayJakarta, yesterdayJakarta } from "@/lib/dates";
 import { formatIDR, formatSignedIDR } from "@/lib/format";
+import { formatMoneyInputValue } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import type { DashboardDTO, TransactionDTO, WalletDTO } from "@/types/api";
 import { AdjustmentConfirmSheet } from "./AdjustmentConfirmSheet";
@@ -292,7 +293,7 @@ export function BalanceAdjustmentView({ initialWalletId }: { initialWalletId?: s
                       className={cn(
                         "min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors",
                         active
-                          ? "border-brand-green bg-mint text-green"
+                          ? "border-brand-green bg-brand-green text-white"
                           : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
                       )}
                     >
@@ -402,7 +403,7 @@ export function BalanceAdjustmentView({ initialWalletId }: { initialWalletId?: s
             <p className="mt-1 text-sm text-ink-2">
               {changes.length > 0 ? (
                 <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {personalWallets.length > 0 || changes.some((change) => change.wallet.scope === "PERSONAL") ? (
+                  {changes.some((change) => change.wallet.scope === "PERSONAL") ? (
                     <span>
                       Pribadi:{" "}
                       <strong className={nets.personalNet >= 0 ? "text-green" : "text-expense"}>
@@ -410,7 +411,7 @@ export function BalanceAdjustmentView({ initialWalletId }: { initialWalletId?: s
                       </strong>
                     </span>
                   ) : null}
-                  {sharedWallets.length > 0 || changes.some((change) => change.wallet.scope === "SHARING") ? (
+                  {changes.some((change) => change.wallet.scope === "SHARING") ? (
                     <span>
                       Bersama:{" "}
                       <strong className={nets.sharedNet >= 0 ? "text-green" : "text-expense"}>
@@ -566,7 +567,7 @@ function AdjustmentGroup({
                       id={`adjust-actual-${wallet.id}`}
                       value={raw}
                       onValueChange={(value) => onDraftChange(wallet.id, value)}
-                      placeholder="0"
+                      placeholder={formatMoneyInputValue(String(wallet.balanceMinor))}
                       className="w-full min-w-0 bg-card text-left text-xl font-bold tabular-nums text-ink outline-none placeholder:text-placeholder/60"
                     />
                     {raw !== "" ? (
