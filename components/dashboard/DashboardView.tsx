@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeftRight, Camera, RefreshCw, Scale, Upload } from "lucide-react";
@@ -29,6 +29,8 @@ const hourFormatter = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
   timeZone: "Asia/Jakarta",
 });
+
+const subscribeNoop = () => () => undefined;
 
 function greetingForNow(): string {
   const hour = Number(hourFormatter.format(new Date()));
@@ -104,6 +106,12 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
   const [whisper, setWhisper] = useState<string | null>(null);
   const [lookOffset, setLookOffset] = useState({ x: 0, y: 0 });
   const whisperTimerRef = useRef<number | null>(null);
+  /* Defer wall-clock greeting/date past static SSR prerender to avoid hydration mismatch #418. */
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
     return () => {
@@ -248,10 +256,12 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
         <div className="min-w-0">
           <p className="text-xs font-semibold tracking-wide text-green">FinDiary</p>
           <h1 className="mt-1 truncate text-xl font-bold tracking-tight text-ink sm:text-2xl">
-            {greetingForNow()}
+            {mounted ? greetingForNow() : "Halo"}
             {firstName ? `, ${firstName}` : ""}
           </h1>
-          <p className="mt-1 text-xs text-ink-3 sm:text-sm">{dateFormatter.format(new Date())}</p>
+          <p className="mt-1 text-xs text-ink-3 sm:text-sm">
+            {mounted ? dateFormatter.format(new Date()) : "\u00A0"}
+          </p>
         </div>
         <Link
           href="/profile"
