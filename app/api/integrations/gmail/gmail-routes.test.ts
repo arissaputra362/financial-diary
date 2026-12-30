@@ -194,6 +194,7 @@ describe("Gmail integration API routes", () => {
       family: {} as AuthenticatedContext["family"],
       transactions: {} as AuthenticatedContext["transactions"],
       wallets: {} as AuthenticatedContext["wallets"],
+      adjustments: {} as AuthenticatedContext["adjustments"],
       institutions: {} as AuthenticatedContext["institutions"],
       imports: {} as AuthenticatedContext["imports"],
       ocr: {} as AuthenticatedContext["ocr"],

@@ -254,7 +254,9 @@ function RowItem({
     ? isIncome
       ? "Transfer dari dompet pribadi"
       : "Transfer ke dompet pribadi"
-    : row.merchant ?? (note ? truncateActivityText(note) : transfer ? "Transfer antar dompet" : categoryLabel(row.category));
+    : row.source === "ADJUSTMENT"
+      ? "Penyesuaian saldo"
+      : row.merchant ?? (note ? truncateActivityText(note) : transfer ? "Transfer antar dompet" : categoryLabel(row.category));
   const subtitleParts: string[] = generic
     ? ["Aktivitas umum"]
     : [transfer ? "Transfer antar dompet" : categoryLabel(row.category)];

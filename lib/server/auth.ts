@@ -28,6 +28,7 @@ import { createReportRepository } from "./repositories/reports";
 import type { Db } from "./repositories/types";
 import { SESSION_COOKIE, verifySession } from "./session";
 import { AuthService, type AuthRepositories, type AuthStateDTO } from "./services/auth";
+import { AdjustmentService } from "./services/adjustment";
 import { AdvisorService } from "./services/advisor";
 import { BudgetService } from "./services/budget";
 import { DashboardService } from "./services/dashboard";
@@ -58,6 +59,7 @@ export type Services = {
   family: FamilyService;
   transactions: TransactionService;
   wallets: WalletService;
+  adjustments: AdjustmentService;
   institutions: InstitutionService;
   imports: ImportService;
   ocr: OcrService;
@@ -146,6 +148,7 @@ export function createServices(): Services {
     family: new FamilyService(repos),
     transactions: transactionService,
     wallets: new WalletService(ledgerRepos, ledgerTransaction, idempotency),
+    adjustments: new AdjustmentService(ledgerRepos, ledgerTransaction, idempotency),
     institutions: new InstitutionService(ledgerRepos, ledgerTransaction, idempotency),
     imports: new ImportService(
       ledgerRepos,
@@ -191,6 +194,7 @@ export type AuthenticatedContext = {
   family: FamilyService;
   transactions: TransactionService;
   wallets: WalletService;
+  adjustments: AdjustmentService;
   institutions: InstitutionService;
   imports: ImportService;
   ocr: OcrService;
@@ -234,6 +238,7 @@ export async function authenticatedRequest(
     family: services.family,
     transactions: services.transactions,
     wallets: services.wallets,
+    adjustments: services.adjustments,
     institutions: services.institutions,
     imports: services.imports,
     ocr: services.ocr,

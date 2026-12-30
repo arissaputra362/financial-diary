@@ -23,6 +23,8 @@ function row(
     source: "MANUAL",
     receiptId: null,
     transferGroupId: null,
+    adjustmentBatchId: null,
+    excludeFromBudget: false,
     wallet: { id: "wallet-shared", name: "Dompet Bersama", scope: "SHARING" },
     deletedAt: null,
     createdAt: "2026-10-05T03:00:00.000Z",

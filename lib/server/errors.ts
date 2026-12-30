@@ -245,3 +245,10 @@ export function importUnprocessable(
 ): AppError {
   return unprocessableCode(code, fieldErrors, message);
 }
+
+/** Adjustment request whose every wallet already matches its actual balance. */
+export function noBalanceChange(
+  message = "Tidak ada selisih saldo untuk disesuaikan.",
+): AppError {
+  return badRequest("NO_BALANCE_CHANGE", message);
+}

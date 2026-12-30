@@ -62,6 +62,7 @@ export default async function TransactionsPage({
   /* `?add=1` opens the add sheet: nav "Tambah" and the dashboard link here (A-27). */
   const initialAdd = params.add === "1";
   const initialScan = initialAdd && params.scan === "1";
+  const initialImport = params.import === "1";
   const initialTransactionType =
     initialAdd && params.type === "TRANSFER" ? "TRANSFER" as const :
     initialAdd && params.type === "MONEY_IN" ? "MONEY_IN" as const : "MONEY_OUT" as const;
@@ -97,6 +98,7 @@ export default async function TransactionsPage({
         initialReportWalletIds={view === "ringkasan" ? walletIds : undefined}
         initialHighlightId={highlight}
         initialGmailItemId={gmailItem}
+        initialImport={initialImport}
       />
     </AppShell>
   );

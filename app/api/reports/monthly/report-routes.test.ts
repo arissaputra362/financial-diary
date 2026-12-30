@@ -118,6 +118,7 @@ function buildHarness(options: { personal?: boolean; role?: string } = {}) {
     notifications: {} as AuthenticatedContext["notifications"],
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    adjustments: {} as AuthenticatedContext["adjustments"],
   };
   return { context, store, periods };
 }

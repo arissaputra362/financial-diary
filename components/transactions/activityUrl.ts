@@ -8,7 +8,7 @@
 import { monthKeyRange } from "@/lib/dates";
 
 export type ActivityViewMode = "active" | "ringkasan" | "trash";
-export type ActivityTypeFilter = "all" | "in" | "out" | "transfer";
+export type ActivityTypeFilter = "all" | "in" | "out" | "transfer" | "adjustment";
 export type ActivityScopeFilter = "all" | "personal" | "shared";
 /** Active-list period: current month, a rolling window, or a custom date range. */
 export type ActivityPeriod = "month" | "7d" | "30d" | "range";
@@ -131,6 +131,7 @@ export function activityListUrl({
     selectedWalletIds.forEach((id) => params.append("walletId", id));
     if (filter === "in") params.set("type", "MONEY_IN");
     else if (filter === "out") params.set("type", "MONEY_OUT");
+    else if (filter === "adjustment") params.set("source", "ADJUSTMENT");
     if (scope !== "all") params.set("scope", scope === "personal" ? "PERSONAL" : "SHARING");
     if (q) params.set("q", q);
     categories?.forEach((value) => params.append("category", value));

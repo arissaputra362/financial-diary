@@ -16,6 +16,7 @@ export function filterActivityRows(
   rows: TransactionDTO[],
   filter: ActivityTypeFilter,
 ): TransactionDTO[] {
+  if (filter === "adjustment") return rows.filter((row) => row.source === "ADJUSTMENT");
   if (filter === "transfer") return rows.filter(isTransferLeg);
   if (filter === "in" || filter === "out") {
     const type = filter === "in" ? "MONEY_IN" : "MONEY_OUT";

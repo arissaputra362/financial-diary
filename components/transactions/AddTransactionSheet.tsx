@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import dynamic from "next/dynamic";
-import { PenLine, Sparkles, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, PenLine, Scale, Sparkles, X } from "lucide-react";
 import { MotionSheet } from "@/components/ui/MotionSheet";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { TransactionDTO, TransactionType } from "@/types/api";
@@ -35,6 +36,7 @@ const MODE_OPTIONS = [
  * action from `/transactions`, not a navigation item (A-31).
  */
 export function AddTransactionSheet({ open, initialMode = "manual", initialType = "MONEY_OUT", onClose, onCreated }: AddTransactionSheetProps) {
+  const router = useRouter();
   const [tab, setTab] = useState<"manual" | "scan">(initialMode);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,6 +82,26 @@ export function AddTransactionSheet({ open, initialMode = "manual", initialType 
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              router.push("/wallet/adjust");
+            }}
+            className="mt-4 flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-success-border bg-mint px-4 py-3 text-left text-green transition-colors hover:bg-success-bg"
+          >
+            <span className="flex min-w-0 items-center gap-3">
+              <Scale className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block text-sm font-bold">Mau samakan saldo beberapa dompet?</span>
+                <span className="mt-0.5 block text-xs text-ink-2">
+                  Gunakan Sesuaikan saldo agar selisih dihitung otomatis.
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>
 
           <SegmentedControl
             label="Cara mengisi transaksi"

@@ -54,6 +54,11 @@ export function TransactionRow({
               Gmail
             </span>
           ) : null}
+          {row.source === "ADJUSTMENT" ? (
+            <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
+              {row.excludeFromBudget ? "Di luar budget" : "Masuk budget"}
+            </span>
+          ) : null}
         </span>
         <span className="mt-0.5 block truncate text-xs text-ink-3">{subtitle}</span>
         {note ? (

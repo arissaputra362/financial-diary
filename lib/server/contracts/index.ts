@@ -8,3 +8,4 @@ export * from "./ocr";
 export * from "./advisor";
 export * from "./notifications";
 export * from "./gmail";
+export * from "./adjustments";

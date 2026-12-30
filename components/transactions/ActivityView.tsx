@@ -75,12 +75,15 @@ export interface ActivityViewProps {
   initialHighlightId?: string;
   /** Deep link from a review push: `/transactions?gmailItem=<itemId>`. */
   initialGmailItemId?: string;
+  /** `?import=1` opens the statement import sheet directly. */
+  initialImport?: boolean;
   initialData?: TransactionListDTO;
 }
 
-type ListFilter = "all" | "MONEY_IN" | "MONEY_OUT" | "transfer";
+type ListFilter = "all" | "MONEY_IN" | "MONEY_OUT" | "transfer" | "adjustment";
 const FILTER_OPTIONS: ReadonlyArray<readonly [ListFilter, string]> = [
   ["all", "Semua"],
+  ["adjustment", "Penyesuaian"],
   ["MONEY_IN", "Uang masuk"],
   ["MONEY_OUT", "Uang keluar"],
   ["transfer", "Transfer"],
@@ -130,6 +133,7 @@ export function ActivityView({
   initialReportWalletIds,
   initialHighlightId,
   initialGmailItemId,
+  initialImport = false,
   initialData,
 }: ActivityViewProps) {
   const router = useRouter();
@@ -194,7 +198,7 @@ export function ActivityView({
   const [summaryRefreshToken, setSummaryRefreshToken] = useState(0);
   /* `?add=1` from the nav/dashboard opens the shared sheet (A-27). */
   const [sheetOpen, setSheetOpen] = useState(initialAdd);
-  const [importSheetOpen, setImportSheetOpen] = useState(false);
+  const [importSheetOpen, setImportSheetOpen] = useState(initialImport);
   const [detail, setDetail] = useState<TransactionDTO | null>(null);
   const [highlightId] = useState<string | null>(initialHighlightId ?? null);
   const highlightHandledRef = useRef(false);
@@ -855,6 +859,7 @@ export function ActivityView({
 
   const handleImportSheetClose = useCallback(() => {
     setImportSheetOpen(false);
+    if (initialImport) writeUrl({ view, month: activeMonth });
     window.requestAnimationFrame(() => {
       const active = document.activeElement;
       if (!active || active === document.body) {
@@ -864,7 +869,7 @@ export function ActivityView({
         fallback?.focus();
       }
     });
-  }, []);
+  }, [initialImport, writeUrl, view, activeMonth]);
 
   const handleSheetClose = useCallback(() => {
     /* Intent state clears synchronously; the URL replace follows. */
@@ -1086,6 +1091,34 @@ export function ActivityView({
             </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
           </button>
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter cepat transaksi">
+            {FILTER_OPTIONS.map(([value, label]) => {
+              const active = listFilter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setListFilter(value);
+                    setDraftListFilter(value);
+                    const allowed = categoriesForFilter(value);
+                    setCategories((current) => current.filter((item) => allowed.includes(item)));
+                    setDraftCategories((current) => current.filter((item) => allowed.includes(item)));
+                    writeUrl({ view: "active", month: activeMonth, filter: value });
+                  }}
+                  className={cn(
+                    "min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors",
+                    active
+                      ? "border-brand-green bg-brand-green text-white"
+                      : "border-card-border bg-card text-ink-2 hover:bg-surface-subtle",
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -1577,6 +1610,7 @@ function filterFromUrl(filter: ActivityTypeFilter): ListFilter {
   if (filter === "in") return "MONEY_IN";
   if (filter === "out") return "MONEY_OUT";
   if (filter === "transfer") return "transfer";
+  if (filter === "adjustment") return "adjustment";
   return "all";
 }
 
@@ -1584,6 +1618,7 @@ function filterToUrl(filter: ListFilter): ActivityTypeFilter {
   if (filter === "MONEY_IN") return "in";
   if (filter === "MONEY_OUT") return "out";
   if (filter === "transfer") return "transfer";
+  if (filter === "adjustment") return "adjustment";
   return "all";
 }
 
@@ -1594,6 +1629,6 @@ function filterToUrl(filter: ListFilter): ActivityTypeFilter {
 function categoriesForFilter(filter: ListFilter): readonly string[] {
   if (filter === "MONEY_IN") return categoriesForType("MONEY_IN");
   if (filter === "MONEY_OUT") return categoriesForType("MONEY_OUT");
-  if (filter === "transfer") return [];
+  if (filter === "transfer" || filter === "adjustment") return [];
   return Object.keys(CATEGORY_LABELS);
 }
