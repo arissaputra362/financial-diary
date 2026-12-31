@@ -24,6 +24,7 @@ const HOUSEHOLD = "11111111-1111-4111-8111-111111111111";
 const USER = "33333333-3333-4333-8333-333333333333";
 const WALLET = "66666666-6666-4666-8666-666666666666";
 const WALLET_B = "77777777-7777-4777-8777-777777777777";
+const RECEIPT = "44444444-4444-4444-8444-444444444444";
 
 type Harness = ReturnType<typeof buildHarness>;
 
@@ -193,6 +194,69 @@ describe("POST /api/transactions", () => {
     const response = await transactionsPost(jsonRequest({ ...manualBody(), source: "OCR" }));
     expect(response.status).toBe(422);
     expect(harness.store.order).not.toContain("transaction.create");
+  });
+
+  const seedReceipt = () => {
+    harness.store.receipts.push({
+      id: RECEIPT,
+      householdId: HOUSEHOLD,
+      uploadedByUserId: USER,
+      contentSha256: "c".repeat(64),
+      mimeType: "image/jpeg",
+      sizeBytes: 100,
+      storageKey: "receipts/transfer",
+    });
+  };
+
+  const ocrTransferBody = (overrides: Record<string, unknown> = {}) => ({
+    type: "TRANSFER",
+    amountMinor: 50_000,
+    occurredAt: jakartaDateOnly(),
+    source: "OCR",
+    receiptId: RECEIPT,
+    fromWalletId: WALLET,
+    toWalletId: WALLET_B,
+    ...overrides,
+  });
+
+  it("creates an OCR transfer with two legs and receipt on the outgoing leg", async () => {
+    seedReceipt();
+    const response = await transactionsPost(jsonRequest(ocrTransferBody()));
+    expect(response.status).toBe(201);
+    const body = await response.json();
+    expect(body.transactions).toHaveLength(2);
+    const out = body.transactions.find((row: { type: string }) => row.type === "MONEY_OUT");
+    const inn = body.transactions.find((row: { type: string }) => row.type === "MONEY_IN");
+    expect(out.receiptId).toBe(RECEIPT);
+    expect(inn.receiptId).toBeNull();
+    expect(out.source).toBe("OCR");
+    expect(inn.source).toBe("OCR");
+    expect(out.category).toBeNull();
+    expect(inn.category).toBeNull();
+    expect(out.transferGroupId).toBe(inn.transferGroupId);
+    expect(out.transferCounterpartWallet.id).toBe(WALLET_B);
+    expect(inn.transferCounterpartWallet.id).toBe(WALLET);
+  });
+
+  it("returns 422 for an OCR transfer without receiptId", async () => {
+    const response = await transactionsPost(jsonRequest(ocrTransferBody({ receiptId: undefined })));
+    expect(response.status).toBe(422);
+    expect(harness.store.transactions).toHaveLength(0);
+  });
+
+  it("returns 404 for an OCR transfer with an unknown receiptId", async () => {
+    const response = await transactionsPost(
+      jsonRequest(ocrTransferBody({ receiptId: "55555555-5555-4555-8555-555555555555" })),
+    );
+    expect(response.status).toBe(404);
+    expect(harness.store.transactions).toHaveLength(0);
+  });
+
+  it("returns 422 for an OCR transfer to the same wallet", async () => {
+    seedReceipt();
+    const response = await transactionsPost(jsonRequest(ocrTransferBody({ toWalletId: WALLET })));
+    expect(response.status).toBe(422);
+    expect(harness.store.transactions).toHaveLength(0);
   });
 });
 
