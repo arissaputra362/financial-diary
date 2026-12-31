@@ -3,12 +3,34 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+function migrationDatasourceUrl(): string | undefined {
+  const direct =
+    process.env["DIRECT_URL"] ||
+    process.env["DATABASE_URL_UNPOOLED"] ||
+    process.env["POSTGRES_URL_NON_POOLING"];
+  if (direct) return direct;
+  const raw = process.env["DATABASE_URL"];
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    /* Neon -pooler endpoints use PgBouncer transaction mode and time out on Prisma advisory locks (P1002). */
+    if (parsed.hostname.endsWith(".neon.tech") && parsed.hostname.includes("-pooler.")) {
+      parsed.hostname = parsed.hostname.replace("-pooler.", ".");
+      parsed.searchParams.delete("pgbouncer");
+      return parsed.toString();
+    }
+  } catch {
+    return raw;
+  }
+  return raw;
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    url: migrationDatasourceUrl(),
   },
 });
