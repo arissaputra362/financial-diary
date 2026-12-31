@@ -102,29 +102,54 @@ export const createTransactionSchema = z
     }
   });
 
-/** Update fields for one active, non-transfer transaction (AC-F3-15). */
+/** Update fields for one active transaction, including two-way type conversion. */
 export const updateTransactionSchema = z
   .object({
-    type: z.enum(STORED_TRANSACTION_TYPES, { message: "Pilih jenis transaksi." }),
+    type: z.enum(TRANSACTION_TYPES, { message: "Pilih jenis transaksi." }),
     amountMinor: z
       .number({ message: "Jumlah harus berupa angka." })
       .positive("Jumlah harus lebih dari 0.")
       .max(INT32_MAX, "Jumlah terlalu besar.")
       .refine(hasAtMostTwoDecimals, "Jumlah maksimal dua angka desimal."),
-    category: z.enum(CATEGORIES, { message: "Pilih kategori yang sesuai." }),
+    category: z.enum(CATEGORIES, { message: "Pilih kategori yang sesuai." }).optional(),
     occurredAt: dateOnlySchema,
     merchant: z.string().trim().max(120, "Nama toko maksimal 120 karakter.").optional(),
     note: z.string().trim().max(500, "Catatan maksimal 500 karakter.").optional(),
-    walletId: z.string().uuid("Pilih dompet."),
+    walletId: z.string().uuid("Pilih dompet.").optional(),
+    fromWalletId: z.string().uuid("Pilih dompet asal.").optional(),
+    toWalletId: z.string().uuid("Pilih dompet tujuan.").optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.type === "TRANSFER") {
+      if (value.fromWalletId === undefined) {
+        ctx.addIssue({ code: "custom", path: ["fromWalletId"], message: "Pilih dompet asal." });
+      }
+      if (value.toWalletId === undefined) {
+        ctx.addIssue({ code: "custom", path: ["toWalletId"], message: "Pilih dompet tujuan." });
+      }
+      if (
+        value.fromWalletId !== undefined &&
+        value.toWalletId !== undefined &&
+        value.fromWalletId === value.toWalletId
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["toWalletId"],
+          message: "Dompet asal dan tujuan harus berbeda.",
+        });
+      }
+      return;
+    }
     const allowed = value.type === "MONEY_IN" ? MONEY_IN_CATEGORIES : MONEY_OUT_CATEGORIES;
-    if (!(allowed as readonly string[]).includes(value.category)) {
+    if (value.category === undefined || !(allowed as readonly string[]).includes(value.category)) {
       ctx.addIssue({
         code: "custom",
         path: ["category"],
         message: "Pilih kategori yang sesuai.",
       });
+    }
+    if (value.walletId === undefined) {
+      ctx.addIssue({ code: "custom", path: ["walletId"], message: "Pilih dompet." });
     }
   });
 

@@ -217,3 +217,248 @@ describe("TransactionService", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 });
+describe("TransactionService edit conversions", () => {
+  let ctx: ReturnType<typeof setup>;
+  const pastDate = "2026-01-15";
+
+  beforeEach(() => {
+    ctx = setup();
+  });
+
+  const transferInput = (overrides: Record<string, unknown> = {}) => ({
+    type: "TRANSFER" as const,
+    amountMinor: 50_000,
+    occurredAt: jakartaDateOnly(),
+    fromWalletId: WALLET,
+    toWalletId: WALLET_B,
+    ...overrides,
+  });
+
+  const netOfWallet = (walletId: string) =>
+    ctx.store.transactions
+      .filter((row) => row.walletId === walletId && row.deletedAt === null)
+      .reduce((total, row) => total + (row.type === "MONEY_IN" ? row.amountMinor : -row.amountMinor), 0);
+
+  const rowsOf = (result: { body: unknown }) =>
+    (result.body as { transactions: Array<Record<string, unknown> & { wallet: { id: string } | null; transferCounterpartWallet?: { id: string } | null }> }).transactions;
+
+  it("converts MONEY_OUT to TRANSFER while keeping the original row id and source", async () => {
+    const created = await ctx.service.createManual(actor, baseInput);
+    const originalId = rowsOf(created)[0]!.id as string;
+
+    const result = await ctx.service.update(
+      actor,
+      originalId,
+      transferInput({ amountMinor: 50_000, note: "pindah dana" }),
+    );
+    expect(result.status).toBe(200);
+    const rows = rowsOf(result);
+    expect(rows).toHaveLength(2);
+    const out = rows.find((row) => row.type === "MONEY_OUT")!;
+    const inn = rows.find((row) => row.type === "MONEY_IN")!;
+    expect(out.id).toBe(originalId);
+    expect(out.wallet?.id).toBe(WALLET);
+    expect(inn.wallet?.id).toBe(WALLET_B);
+    expect(out.transferGroupId).not.toBeNull();
+    expect(out.transferGroupId).toBe(inn.transferGroupId);
+    expect(out.source).toBe("MANUAL");
+    expect(out.category).toBeNull();
+    expect(out.note).toBe("pindah dana");
+    expect(out.transferCounterpartWallet?.id).toBe(WALLET_B);
+    expect(inn.transferCounterpartWallet?.id).toBe(WALLET);
+    expect(ctx.store.transactions).toHaveLength(2);
+    expect(netOfWallet(WALLET)).toBe(-50_000);
+    expect(netOfWallet(WALLET_B)).toBe(50_000);
+  });
+
+  it("converts MONEY_IN to TRANSFER keeping the original row as the incoming leg", async () => {
+    const created = await ctx.service.createManual(actor, {
+      ...baseInput,
+      type: "MONEY_IN",
+      category: "income",
+      walletId: WALLET_B,
+    });
+    const originalId = rowsOf(created)[0]!.id as string;
+
+    const result = await ctx.service.update(
+      actor,
+      originalId,
+      transferInput({ amountMinor: 40_000, fromWalletId: WALLET, toWalletId: WALLET_B }),
+    );
+    const rows = rowsOf(result);
+    expect(rows).toHaveLength(2);
+    const inn = rows.find((row) => row.type === "MONEY_IN")!;
+    const out = rows.find((row) => row.type === "MONEY_OUT")!;
+    expect(inn.id).toBe(originalId);
+    expect(inn.wallet?.id).toBe(WALLET_B);
+    expect(out.wallet?.id).toBe(WALLET);
+    expect(out.id).not.toBe(originalId);
+    expect(netOfWallet(WALLET)).toBe(-40_000);
+    expect(netOfWallet(WALLET_B)).toBe(40_000);
+  });
+
+  it("keeps receiptId on the original row and copies source to the new transfer leg", async () => {
+    const row = await ctx.repos.transaction.create({
+      householdId: HOUSEHOLD,
+      createdByUserId: USER,
+      type: "MONEY_OUT",
+      amountMinor: 30_000,
+      category: "food",
+      occurredAt: dateOnlyToNoonJakarta(jakartaDateOnly()),
+      source: "OCR",
+      receiptId: RECEIPT,
+      walletId: WALLET,
+    });
+
+    const result = await ctx.service.update(actor, row.id, transferInput({ amountMinor: 30_000 }));
+    const original = ctx.store.transactions.find((item) => item.id === row.id)!;
+    const counterpart = ctx.store.transactions.find((item) => item.id !== row.id)!;
+    expect(original.receiptId).toBe(RECEIPT);
+    expect(original.source).toBe("OCR");
+    expect(original.type).toBe("MONEY_OUT");
+    expect(counterpart.source).toBe("OCR");
+    expect(counterpart.receiptId).toBeNull();
+    expect(rowsOf(result)).toHaveLength(2);
+  });
+
+  it("edits TRANSFER to TRANSFER across both legs and wallet pair", async () => {
+    const created = await ctx.service.createManual(actor, transferInput());
+    const before = rowsOf(created);
+    const outId = before.find((row) => row.type === "MONEY_OUT")!.id as string;
+    const inId = before.find((row) => row.type === "MONEY_IN")!.id as string;
+    const groupId = before[0]!.transferGroupId;
+    const outLeg = ctx.store.transactions.find((row) => row.id === outId)!;
+
+    const result = await ctx.service.update(actor, outId, {
+      type: "TRANSFER",
+      amountMinor: 75_000,
+      occurredAt: pastDate,
+      fromWalletId: WALLET_B,
+      toWalletId: WALLET,
+      merchant: "Bank",
+      note: "dibalik",
+    });
+    const rows = rowsOf(result);
+    expect(rows).toHaveLength(2);
+    const out = rows.find((row) => row.type === "MONEY_OUT")!;
+    const inn = rows.find((row) => row.type === "MONEY_IN")!;
+    expect(out.id).toBe(outId);
+    expect(inn.id).toBe(inId);
+    expect(out.wallet?.id).toBe(WALLET_B);
+    expect(inn.wallet?.id).toBe(WALLET);
+    expect(out.transferGroupId).toBe(groupId);
+    expect(inn.transferGroupId).toBe(groupId);
+    expect(out.amountMinor).toBe(75_000);
+    expect(inn.amountMinor).toBe(75_000);
+    expect(out.note).toBe("dibalik");
+    expect(out.transferCounterpartWallet?.id).toBe(WALLET);
+    expect(outLeg.occurredAt.getTime()).toBe(dateOnlyToNoonJakarta(pastDate).getTime());
+    expect(ctx.store.transactions).toHaveLength(2);
+  });
+
+  it("converts TRANSFER to MONEY_OUT and removes the counterpart leg", async () => {
+    const created = await ctx.service.createManual(actor, transferInput());
+    const outId = rowsOf(created).find((row) => row.type === "MONEY_OUT")!.id as string;
+
+    const result = await ctx.service.update(actor, outId, {
+      type: "MONEY_OUT",
+      amountMinor: 60_000,
+      category: "food",
+      occurredAt: pastDate,
+      walletId: WALLET,
+      note: "kembali",
+    });
+    const rows = rowsOf(result);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.id).toBe(outId);
+    expect(rows[0]!.type).toBe("MONEY_OUT");
+    expect(rows[0]!.category).toBe("food");
+    expect(rows[0]!.transferGroupId).toBeNull();
+    expect(rows[0]!.transferCounterpartWallet).toBeNull();
+    expect(rows[0]!.wallet?.id).toBe(WALLET);
+    expect(ctx.store.transactions).toHaveLength(1);
+    expect(netOfWallet(WALLET)).toBe(-60_000);
+    expect(netOfWallet(WALLET_B)).toBe(0);
+  });
+
+  it("converts TRANSFER to MONEY_IN, preferring the leg that holds receipt/import attachment", async () => {
+    const created = await ctx.service.createManual(actor, transferInput());
+    const rows = rowsOf(created);
+    const outId = rows.find((row) => row.type === "MONEY_OUT")!.id as string;
+    const inLeg = ctx.store.transactions.find((row) => row.id === rows.find((item) => item.type === "MONEY_IN")!.id)!;
+    inLeg.receiptId = RECEIPT;
+    inLeg.importBatchId = "88888888-8888-4888-8888-888888888888";
+
+    const result = await ctx.service.update(actor, outId, {
+      type: "MONEY_IN",
+      amountMinor: 45_000,
+      category: "income",
+      occurredAt: jakartaDateOnly(),
+      walletId: WALLET,
+    });
+    const updatedRows = rowsOf(result);
+    expect(updatedRows).toHaveLength(1);
+    expect(updatedRows[0]!.id).toBe(inLeg.id);
+    expect(updatedRows[0]!.type).toBe("MONEY_IN");
+    expect(updatedRows[0]!.category).toBe("income");
+    expect(updatedRows[0]!.transferGroupId).toBeNull();
+    expect(updatedRows[0]!.wallet?.id).toBe(WALLET);
+    expect(ctx.store.transactions).toHaveLength(1);
+    expect(ctx.store.transactions[0]?.id).toBe(inLeg.id);
+    expect(ctx.store.transactions[0]?.receiptId).toBe(RECEIPT);
+    expect(netOfWallet(WALLET)).toBe(45_000);
+    expect(netOfWallet(WALLET_B)).toBe(0);
+  });
+
+  it("rejects ADJUSTMENT edits with 422 even though it has a wallet", async () => {
+    const row = await ctx.repos.transaction.create({
+      householdId: HOUSEHOLD,
+      createdByUserId: USER,
+      type: "MONEY_OUT",
+      amountMinor: 10_000,
+      category: "other",
+      occurredAt: dateOnlyToNoonJakarta(jakartaDateOnly()),
+      source: "ADJUSTMENT",
+      adjustmentBatchId: "99999999-9999-4999-8999-999999999999",
+      walletId: WALLET,
+    });
+    await expect(ctx.service.update(actor, row.id, baseInput)).rejects.toMatchObject({
+      statusCode: 422,
+      fieldErrors: { type: ["Penyesuaian saldo tidak bisa diedit."] },
+    });
+  });
+
+  it("rejects a future date and a same-wallet transfer on edit with 422", async () => {
+    const created = await ctx.service.createManual(actor, baseInput);
+    const id = rowsOf(created)[0]!.id as string;
+    await expect(
+      ctx.service.update(actor, id, { ...baseInput, occurredAt: tomorrow() }),
+    ).rejects.toMatchObject({ statusCode: 422, fieldErrors: { occurredAt: ["Tanggal tidak boleh di masa depan."] } });
+    await expect(
+      ctx.service.update(actor, id, transferInput({ fromWalletId: WALLET, toWalletId: WALLET })),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      fieldErrors: { toWalletId: ["Dompet asal dan tujuan harus berbeda."] },
+    });
+  });
+
+  it("rejects choosing an archived wallet as the new wallet on edit (422)", async () => {
+    ctx.store.wallets.find((wallet) => wallet.id === WALLET_B)!.archivedAt = new Date();
+    const created = await ctx.service.createManual(actor, baseInput);
+    const id = rowsOf(created)[0]!.id as string;
+    await expect(
+      ctx.service.update(actor, id, { ...baseInput, walletId: WALLET_B }),
+    ).rejects.toMatchObject({ statusCode: 422, code: "WALLET_UNAVAILABLE" });
+  });
+
+  it("attaches the counterpart wallet on visible transfer legs", async () => {
+    await ctx.service.createManual(actor, transferInput());
+    const listed = await ctx.service.list(actor, {});
+    const rows = (listed.body as { rows: Array<{ type: string; transferCounterpartWallet: { id: string } | null }> }).rows;
+    expect(rows).toHaveLength(2);
+    const out = rows.find((row) => row.type === "MONEY_OUT")!;
+    const inn = rows.find((row) => row.type === "MONEY_IN")!;
+    expect(out.transferCounterpartWallet?.id).toBe(WALLET_B);
+    expect(inn.transferCounterpartWallet?.id).toBe(WALLET);
+  });
+});

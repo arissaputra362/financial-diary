@@ -186,13 +186,18 @@ export interface TransactionRepository {
     data: {
       type: StoredTransactionType;
       amountMinor: number;
-      category: string;
+      category: string | null;
       merchant: string | null;
       note: string | null;
       occurredAt: Date;
       walletId: string;
+      transferGroupId?: string | null;
     },
   ): Promise<TransactionRecord | null>;
+  /** Batch lookup of legs for several transfer groups (avoids N+1). */
+  findGroupLegsByGroupIds(householdId: string, groupIds: string[]): Promise<TransactionRecord[]>;
+  /** Removes an unused transfer counterpart leg, falling back to detach + soft delete on FK block. */
+  removeTransferLeg(householdId: string, id: string, deletedByUserId: string): Promise<void>;
   /** Both legs in ONE interactive transaction (ERD §3.7 invariant). */
   createTransferPair(
     householdId: string,
@@ -593,6 +598,24 @@ export function createTransactionRepository(db: Db): TransactionRepository {
     },
     async findGroupLegs(householdId, transferGroupId) {
       return db.transaction.findMany({ where: { householdId, transferGroupId } }).then((rows) => rows.map(numberizeAmount));
+    },
+    async findGroupLegsByGroupIds(householdId, groupIds) {
+      if (groupIds.length === 0) return [];
+      const rows = await db.transaction.findMany({
+        where: { householdId, transferGroupId: { in: groupIds } },
+      });
+      return rows.map(numberizeAmount);
+    },
+    async removeTransferLeg(householdId, id, deletedByUserId) {
+      try {
+        await db.transaction.deleteMany({ where: { id, householdId } });
+      } catch (error) {
+        if (!isForeignKeyViolation(error)) throw error;
+        await db.transaction.updateMany({
+          where: { id, householdId },
+          data: { transferGroupId: null, deletedAt: new Date(), deletedByUserId },
+        });
+      }
     },
     async privateGroupIdsForActor(actor, groupIds) {
       if (groupIds.length === 0) return new Set<string>();
@@ -1273,6 +1296,15 @@ function isUniqueConstraintError(error: unknown): boolean {
     typeof error === "object" &&
     error !== null &&
     (error as { code?: unknown }).code === "P2002"
+  );
+}
+
+/** Prisma foreign-key violation (P2003), e.g. a leg still referenced by Gmail/import rows. */
+function isForeignKeyViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "P2003"
   );
 }
 

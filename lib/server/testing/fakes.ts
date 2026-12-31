@@ -169,6 +169,16 @@ function transactionApis(store: FakeStore): TransactionRepository {
     async findGroupLegs(householdId, transferGroupId) {
       return store.transactions.filter((row) => row.householdId === householdId && row.transferGroupId === transferGroupId);
     },
+    async findGroupLegsByGroupIds(householdId, groupIds) {
+      const ids = new Set(groupIds);
+      return store.transactions.filter(
+        (row) => row.householdId === householdId && row.transferGroupId !== null && ids.has(row.transferGroupId),
+      );
+    },
+    async removeTransferLeg(householdId, id) {
+      const index = store.transactions.findIndex((row) => row.id === id && row.householdId === householdId);
+      if (index >= 0) store.transactions.splice(index, 1);
+    },
     async privateGroupIdsForActor(actor, groupIds) {
       const redacted = new Set<string>();
       for (const groupId of groupIds) {

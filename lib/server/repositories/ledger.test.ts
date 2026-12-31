@@ -43,6 +43,7 @@ function makeDb() {
         return [];
       }),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
     },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
@@ -278,6 +279,47 @@ describe("GoalRepository", () => {
     expect(captured.goalWhere).toMatchObject({
       householdId: HOUSEHOLD_A,
       deletedAt: { not: null },
+    });
+  });
+});
+describe("TransactionRepository transfer-leg helpers", () => {
+  it("hard-deletes an unused transfer leg scoped to the household", async () => {
+    const { db } = makeDb();
+    const deleteMany = db.transaction.deleteMany as ReturnType<typeof vi.fn>;
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { id: "tx-leg", householdId: HOUSEHOLD_A },
+    });
+  });
+
+  it("falls back to detach + soft delete when the leg is still referenced (P2003)", async () => {
+    const { db } = makeDb();
+    const deleteMany = db.transaction.deleteMany as ReturnType<typeof vi.fn>;
+    const updateMany = db.transaction.updateMany as ReturnType<typeof vi.fn>;
+    deleteMany.mockRejectedValueOnce(Object.assign(new Error("fk"), { code: "P2003" }));
+
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "tx-leg", householdId: HOUSEHOLD_A },
+      data: expect.objectContaining({
+        transferGroupId: null,
+        deletedByUserId: USER,
+        deletedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it("batches leg lookup by group ids and returns empty for no ids", async () => {
+    const { db, captured } = makeDb();
+    const findMany = db.transaction.findMany as ReturnType<typeof vi.fn>;
+    const repo = createTransactionRepository(db);
+    expect(await repo.findGroupLegsByGroupIds(HOUSEHOLD_A, [])).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+    await repo.findGroupLegsByGroupIds(HOUSEHOLD_A, ["g-1", "g-2"]);
+    expect(captured.transactionWhere).toMatchObject({
+      householdId: HOUSEHOLD_A,
+      transferGroupId: { in: ["g-1", "g-2"] },
     });
   });
 });

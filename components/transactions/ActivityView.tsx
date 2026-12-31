@@ -777,8 +777,9 @@ export function ActivityView({
     writeUrl({ view: "active", month: activeMonth });
   };
 
-  const handleUpdated = (row: TransactionDTO) => {
-    setRows((current) => current.map((item) => (item.id === row.id ? row : item)));
+  const handleUpdated = (updatedRows: TransactionDTO[]) => {
+    const byId = new Map(updatedRows.map((row) => [row.id, row]));
+    setRows((current) => current.map((item) => byId.get(item.id) ?? item));
     setDetail(null);
     setSummaryRefreshToken((token) => token + 1);
     reload();

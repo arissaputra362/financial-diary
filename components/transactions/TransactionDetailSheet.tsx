@@ -27,7 +27,7 @@ export interface TransactionDetailSheetProps {
   /** True while a trash/restore request for this row is in flight. */
   busy: boolean;
   onClose: () => void;
-  onUpdate: (row: TransactionDTO) => void;
+  onUpdate: (rows: TransactionDTO[]) => void;
   onDelete: (row: TransactionDTO) => void;
   onRestore: (row: TransactionDTO) => void;
 }
@@ -70,7 +70,7 @@ export function TransactionDetailSheet({
   const transfer = row ? isTransferLeg(row) : false;
   const generic = row ? row.wallet === null && row.source === null : false;
   const isAdjustment = row?.source === "ADJUSTMENT";
-  const editable = Boolean(row) && !transfer && !generic && !isAdjustment;
+  const editable = Boolean(row) && !generic && !isAdjustment;
   const isIncome = row?.type === "MONEY_IN";
   const title = row
     ? generic
@@ -88,6 +88,18 @@ export function TransactionDetailSheet({
     ? formatSignedIDR(isIncome ? row.amountMinor : -row.amountMinor)
     : "";
   const longAmount = signedAmount.length > 16;
+  const transferFromWallet =
+    transfer && !generic && row?.transferCounterpartWallet
+      ? row.type === "MONEY_OUT"
+        ? row.wallet
+        : row.transferCounterpartWallet
+      : null;
+  const transferToWallet =
+    transfer && !generic && row?.transferCounterpartWallet
+      ? row.type === "MONEY_IN"
+        ? row.wallet
+        : row.transferCounterpartWallet
+      : null;
   const amountColor =
     showTransfer ? "text-ink" : isIncome ? "text-green" : "text-ink";
   const heroClass = showTransfer
@@ -127,8 +139,8 @@ export function TransactionDetailSheet({
             <ManualEntryForm
               key={row.id}
               initialRow={row}
-              onUpdated={(updated) => {
-                onUpdate(updated);
+              onUpdated={(rows) => {
+                onUpdate(rows);
                 setEditing(false);
               }}
               onCancel={() => setEditing(false)}
@@ -187,7 +199,26 @@ export function TransactionDetailSheet({
           <DetailRow label="Tanggal">{formatDateLabel(row.occurredAt)}</DetailRow>
           {row.merchant ? <DetailRow label="Toko">{row.merchant}</DetailRow> : null}
           {row.note ? <DetailRow label="Catatan">{row.note}</DetailRow> : null}
-          {row.wallet ? (
+          {transfer && !generic && row.transferCounterpartWallet ? (
+            <>
+              <DetailRow label="Dari dompet">
+                {transferFromWallet ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ScopePill scope={transferFromWallet.scope} />
+                    <span>{transferFromWallet.name}</span>
+                  </span>
+                ) : null}
+              </DetailRow>
+              <DetailRow label="Ke dompet">
+                {transferToWallet ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ScopePill scope={transferToWallet.scope} />
+                    <span>{transferToWallet.name}</span>
+                  </span>
+                ) : null}
+              </DetailRow>
+            </>
+          ) : row.wallet ? (
             <DetailRow label="Dompet">
               <span className="inline-flex items-center gap-1.5">
                 <ScopePill scope={row.wallet.scope} />
