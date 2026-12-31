@@ -78,7 +78,9 @@ export function TransactionDetailSheet({
         ? "Transfer dari dompet pribadi"
         : "Transfer ke dompet pribadi"
       : isAdjustment
-        ? "Penyesuaian saldo"
+        ? row.wallet
+          ? `Penyesuaian · ${row.wallet.name}`
+          : "Penyesuaian saldo"
         : row.merchant ?? row.note ?? (transfer ? "Transfer antar dompet" : categoryLabel(row.category))
     : "";
   const showTransfer = transfer || generic;

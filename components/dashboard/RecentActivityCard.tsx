@@ -61,8 +61,8 @@ export function RecentActivityCard({ initialRows }: RecentActivityCardProps) {
                 key={row.id}
                 row={row}
                 title={rowTitle(row)}
-                subtitle={`${row.source === "OCR" ? "Hasil scan" : row.source === "IMPORT" ? "Impor mutasi" : row.source === "GMAIL" ? "Dari Gmail" : "Manual"} · ${formatDateLabel(row.occurredAt)}`}
-                note={row.merchant && row.note?.trim() ? truncateActivityText(row.note.trim()) : null}
+                subtitle={rowSubtitle(row)}
+                note={rowNote(row)}
                 transferAmount="raw"
               />
             ))}
@@ -75,5 +75,31 @@ export function RecentActivityCard({ initialRows }: RecentActivityCardProps) {
 
 function rowTitle(row: TransactionDTO): string {
   if (isTransferLeg(row)) return "Transfer antar dompet";
+  if (row.source === "ADJUSTMENT") {
+    return row.wallet ? `Penyesuaian · ${row.wallet.name}` : "Penyesuaian saldo";
+  }
   return row.merchant ?? (row.note ? truncateActivityText(row.note) : categoryLabel(row.category));
+}
+
+function rowSubtitle(row: TransactionDTO): string {
+  const date = formatDateLabel(row.occurredAt);
+  if (row.source === "ADJUSTMENT") return row.wallet ? date : `Penyesuaian · ${date}`;
+  const sourceLabel =
+    row.source === "OCR"
+      ? "Hasil scan"
+      : row.source === "IMPORT"
+        ? "Impor mutasi"
+        : row.source === "GMAIL"
+          ? "Dari Gmail"
+          : "Manual";
+  return `${sourceLabel} · ${date}`;
+}
+
+function rowNote(row: TransactionDTO): string | null {
+  const trimmed = row.note?.trim();
+  if (!trimmed) return null;
+  if (row.source === "ADJUSTMENT") {
+    return trimmed === "Penyesuaian saldo" ? null : truncateActivityText(trimmed);
+  }
+  return row.merchant ? truncateActivityText(trimmed) : null;
 }

@@ -599,12 +599,25 @@ function SharedFinanceOverview({
 
 function SharedActivityRow({ row }: { row: TransactionDTO }) {
   const note = row.note?.trim() || null;
+  const isAdjustment = row.source === "ADJUSTMENT";
+  const title = isAdjustment
+    ? row.wallet
+      ? `Penyesuaian · ${row.wallet.name}`
+      : "Penyesuaian saldo"
+    : row.merchant ?? (note ? truncateActivityText(note) : categoryLabel(row.category));
+  const visibleNote = isAdjustment
+    ? note && note !== "Penyesuaian saldo"
+      ? truncateActivityText(note)
+      : null
+    : row.merchant && note
+      ? truncateActivityText(note)
+      : null;
   return (
     <TransactionRow
       row={row}
-      title={row.merchant ?? (note ? truncateActivityText(note) : categoryLabel(row.category))}
+      title={title}
       subtitle={formatDateLabel(row.occurredAt)}
-      note={row.merchant && note ? truncateActivityText(note) : null}
+      note={visibleNote}
       transferAmount="raw"
     />
   );

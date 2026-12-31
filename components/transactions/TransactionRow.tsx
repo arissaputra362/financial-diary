@@ -41,43 +41,50 @@ export function TransactionRow({
   const isIncome = row.type === "MONEY_IN";
   const signedAmount = formatSignedIDR(isIncome ? row.amountMinor : -row.amountMinor);
   const amount = transfer && transferAmount === "raw" ? formatIDR(row.amountMinor) : signedAmount;
-  const longAmount = amount.length > 13;
+  const compactAmount = amount.length > 13;
+  const veryLongAmount = amount.length > 18;
   const amountColor = transfer ? "text-ink" : isIncome ? "text-green" : "text-ink";
   const content = (
     <>
       <CategoryIcon category={row.category} transfer={transfer} />
       <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate text-[15px] font-medium text-ink">{title}</span>
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate text-[15px] font-medium text-ink">{title}</span>
+          <span
+            className={cn(
+              "shrink-0 whitespace-nowrap font-bold tabular-nums",
+              veryLongAmount
+                ? "hidden text-sm sm:block"
+                : compactAmount
+                  ? "text-[13px] sm:text-[15px]"
+                  : "text-[15px]",
+              amountColor,
+            )}
+          >
+            {amount}
+          </span>
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-3">
+          <span className="min-w-0 truncate">{subtitle}</span>
           {row.source === "GMAIL" ? (
-            <span className="shrink-0 rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-semibold text-green">
+            <span className="shrink-0 rounded-full bg-mint px-1.5 py-0.5 text-[10px] font-semibold leading-none text-green">
               Gmail
             </span>
           ) : null}
           {row.source === "ADJUSTMENT" ? (
-            <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-2">
+            <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] font-semibold leading-none text-ink-2">
               {row.excludeFromBudget ? "Di luar budget" : "Masuk budget"}
             </span>
           ) : null}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-ink-3">{subtitle}</span>
         {note ? (
           <span className="mt-0.5 block truncate text-[11px] leading-4 text-ink-3">{note}</span>
         ) : null}
-        {longAmount ? (
+        {veryLongAmount ? (
           <span className={cn("mt-1 block text-sm font-bold tabular-nums sm:hidden", amountColor)}>
             {amount}
           </span>
         ) : null}
-      </span>
-      <span
-        className={cn(
-          "shrink-0 whitespace-nowrap font-bold tabular-nums",
-          longAmount ? "hidden text-sm sm:block" : "text-[15px]",
-          amountColor,
-        )}
-      >
-        {amount}
       </span>
     </>
   );

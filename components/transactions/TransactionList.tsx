@@ -250,24 +250,33 @@ function RowItem({
   const generic = row.wallet === null && row.source === null;
   const isIncome = row.type === "MONEY_IN";
   const note = row.note?.trim() || null;
+  const isAdjustment = row.source === "ADJUSTMENT";
   const title = generic
     ? isIncome
       ? "Transfer dari dompet pribadi"
       : "Transfer ke dompet pribadi"
-    : row.source === "ADJUSTMENT"
-      ? "Penyesuaian saldo"
+    : isAdjustment
+      ? row.wallet
+        ? `Penyesuaian · ${row.wallet.name}`
+        : "Penyesuaian saldo"
       : row.merchant ?? (note ? truncateActivityText(note) : transfer ? "Transfer antar dompet" : categoryLabel(row.category));
   const subtitleParts: string[] = generic
     ? ["Aktivitas umum"]
     : [transfer ? "Transfer antar dompet" : categoryLabel(row.category)];
-  if (!generic && row.wallet) subtitleParts.push(row.wallet.name);
+  if (!generic && !isAdjustment && row.wallet) subtitleParts.push(row.wallet.name);
   if (note && (generic || row.merchant)) subtitleParts.push(truncateActivityText(note));
   if (mode === "trash") {
     subtitleParts.push(formatDateLabel(row.occurredAt));
     if (row.deletedAt) subtitleParts.push(`Dihapus ${formatDateLabel(row.deletedAt)}`);
   }
   const subtitle = subtitleParts.join(" · ");
-  const visibleNote = row.merchant && note ? truncateActivityText(note) : null;
+  const visibleNote = isAdjustment
+    ? note && note !== "Penyesuaian saldo"
+      ? truncateActivityText(note)
+      : null
+    : row.merchant && note
+      ? truncateActivityText(note)
+      : null;
   const signedAmountLabel = isIncome ? "pemasukan" : "pengeluaran";
 
   return (
