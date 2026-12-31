@@ -14,6 +14,8 @@ import { BalanceHero } from "./BalanceHero";
 import { FinnyTipCard } from "./FinnyTipCard";
 import { MonthlySummaryCard } from "./MonthlySummaryCard";
 import { UpcomingBillsCard } from "./UpcomingBillsCard";
+import { UndoToast } from "@/components/transactions/UndoToast";
+import type { UpcomingBillDTO } from "@/types/api";
 import { RecentActivityCard } from "./RecentActivityCard";
 import { AvatarPreview } from "@/components/profile/AvatarPreview";
 
@@ -133,6 +135,7 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
   const [poseIndex, setPoseIndex] = useState(0);
   const [whisper, setWhisper] = useState<string | null>(null);
   const [lookOffset, setLookOffset] = useState({ x: 0, y: 0 });
+  const [undoBill, setUndoBill] = useState<UpcomingBillDTO | null>(null);
   const whisperTimerRef = useRef<number | null>(null);
   /* Defer wall-clock greeting/date past static SSR prerender to avoid hydration mismatch #418. */
   const mounted = useSyncExternalStore(
@@ -233,6 +236,18 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
       active = false;
     };
   }, [initialData, reloadToken, router]);
+
+  const handleUndoBill = useCallback(async () => {
+    if (!undoBill) return;
+    const target = undoBill;
+    setUndoBill(null);
+    try {
+      const response = await apiRequest(`/api/bills/${target.id}/undo-pay`, { method: "POST" });
+      if (response.ok) setReloadToken((token) => token + 1);
+    } catch {
+      /* The bill stays paid; the user can undo it again from /budget. */
+    }
+  }, [undoBill]);
 
   const retry = useCallback(() => {
     setLoading(true);
@@ -367,8 +382,18 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
 
             {data.upcomingBills.length > 0 ? (
               <UpcomingBillsCard
-                key={data.upcomingBills.map((bill) => bill.id).join(",")}
-                initialBills={data.upcomingBills}
+                bills={data.upcomingBills}
+                onPaid={(bill) => {
+                  setData((current) =>
+                    current
+                      ? {
+                          ...current,
+                          upcomingBills: current.upcomingBills.filter((item) => item.id !== bill.id),
+                        }
+                      : current,
+                  );
+                  setUndoBill(bill);
+                }}
                 onChanged={() => setReloadToken((token) => token + 1)}
               />
             ) : null}
@@ -395,6 +420,16 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
             <RecentActivityCard initialRows={data.recentActivity} />
           </div>
         </div>
+      ) : null}
+
+      {undoBill ? (
+        <UndoToast
+          message={`${undoBill.name} ditandai lunas`}
+          undoLabel="Batalkan"
+          onUndo={() => void handleUndoBill()}
+          onExpire={() => setUndoBill(null)}
+          onDismiss={() => setUndoBill(null)}
+        />
       ) : null}
     </div>
   );

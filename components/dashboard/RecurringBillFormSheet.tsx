@@ -85,7 +85,7 @@ export function RecurringBillFormSheet({
     setBusy(true);
     try {
       const payload = {
-        ...(mode === "create" ? { scope } : {}),
+        ...(mode === "create" ? { scope: scope === "SHARING" ? "SHARED" : "PERSONAL" } : {}),
         name: name.trim(),
         amountMinor,
         dueDay: parsedDay,

@@ -9,6 +9,7 @@ import type {
 import { IdempotencyService } from "./idempotency";
 import { PeriodService } from "./period";
 import { RecurringBillService } from "./bills";
+import { TransactionService } from "./transaction";
 
 const HOUSEHOLD = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "33333333-3333-4333-8333-333333333333";
@@ -197,6 +198,25 @@ describe("RecurringBillService", () => {
 
     await ctx.service.remove(OWNER, dueSoon.id);
     expect((await ctx.service.list(OWNER, "shared")).find((bill) => bill.id === dueSoon.id)).toBeUndefined();
+  });
+
+  it("trashing the payment transaction also reopens the bill for the same period", async () => {
+    const bill = await ctx.service.create(OWNER, sharedBillInput);
+    const paid = await ctx.service.pay(MEMBER, bill.id, undefined, NOW);
+    const transactionId = (paid.body as { transaction: { id: string } }).transaction.id;
+    const transactions = new TransactionService(
+      ctx.repos,
+      (fn) => fn(ctx.repos),
+      new IdempotencyService((fn) => fn(ctx.repos)),
+    );
+    await transactions.softDelete(MEMBER, transactionId, MEMBER_ID);
+    const storedPayment = ctx.store.recurringBillPayments[0];
+    expect(storedPayment?.undoneAt).not.toBeNull();
+    expect(ctx.store.transactions[0]?.deletedAt).not.toBeNull();
+    const reopened = await ctx.service.list(OWNER, "shared");
+    expect(reopened[0]?.paidThisPeriod).toBe(false);
+    const upcoming = await ctx.service.listUpcoming(OWNER, NOW);
+    expect(upcoming.map((item) => item.id)).toContain(bill.id);
   });
 
   it("soft-deletes a PERSONAL bill only for its owner", async () => {

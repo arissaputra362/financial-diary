@@ -29,6 +29,11 @@ export function DailyGuidanceSheet({
   const scopeLabel = dailyGuidanceScopeLabel(guidance.scope);
   const status = dailyGuidanceStatusMeta(guidance.status);
   const spentBeforeToday = Math.max(0, guidance.spentMinor - guidance.spentTodayMinor);
+  const todayRemainingMinor = guidance.todayRemainingMinor ?? 0;
+  const todayRemainingText =
+    todayRemainingMinor < 0
+      ? `Lewat ${formatIDR(Math.abs(todayRemainingMinor))}`
+      : formatIDR(todayRemainingMinor);
 
   return (
     <Sheet
@@ -65,7 +70,7 @@ export function DailyGuidanceSheet({
             />
             <Row
               label="Sisa aman hari ini"
-              value={formatIDR(guidance.todayRemainingMinor ?? 0)}
+              value={todayRemainingText}
               strong
             />
           </ul>

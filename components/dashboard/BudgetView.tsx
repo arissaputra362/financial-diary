@@ -389,6 +389,19 @@ export function BudgetView({
     }
   };
 
+  const refreshBudgetsSilently = async () => {
+    try {
+      const [sharedResponse, personalResponse] = await Promise.all([
+        apiRequest<MonthlyBudgetDTO>("/api/budget?scope=shared"),
+        apiRequest<MonthlyBudgetDTO>("/api/budget?scope=personal"),
+      ]);
+      if (!sharedResponse.ok || !sharedResponse.data || !personalResponse.ok || !personalResponse.data) return;
+      setBudgets({ SHARED: sharedResponse.data, PERSONAL: personalResponse.data });
+    } catch {
+      /* Silent refresh keeps the page usable; the next manual reload retries. */
+    }
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
@@ -454,6 +467,7 @@ export function BudgetView({
             key={scope}
             scope={scope === "SHARED" ? "SHARED" : "PERSONAL"}
             canManage={scope === "PERSONAL" || isOwner}
+            onChanged={() => void refreshBudgetsSilently()}
           />
           <GoalsSummaryCard />
           {activeBudget ? (
@@ -541,6 +555,14 @@ function BudgetContent({
     : nearLimit
       ? { label: "Mendekati batas", tone: "bg-warning-bg text-warning", ring: "#8a5a00" }
       : { label: "Sesuai rencana", tone: "bg-mint text-green", ring: "#16764f" };
+  const daily = budget.dailyGuidance;
+  const dailyRemainingMinor = daily.todayRemainingMinor ?? 0;
+  const dailyMainText =
+    daily.status === "over_monthly"
+      ? formatIDR(0)
+      : daily.status === "over_daily"
+        ? `Lewat ${formatIDR(Math.abs(dailyRemainingMinor))}`
+        : formatIDR(dailyRemainingMinor);
 
   return (
     <>
@@ -621,13 +643,16 @@ function BudgetContent({
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-white/85">Batas belanja hari ini</p>
                   <p className="mt-1 text-2xl font-extrabold leading-tight tabular-nums text-white">
-                    {formatIDR(budget.dailyGuidance.todayRemainingMinor ?? 0)}
+                    {dailyMainText}
                   </p>
                   <p className="mt-1 text-xs text-white/85">
-                    {dailyGuidanceStatusMeta(budget.dailyGuidance.status).label}
-                    {" · "}Sisa {budget.dailyGuidance.remainingDays} hari
-                    {budget.dailyGuidance.reservedBillsMinor > 0
-                      ? ` · Tagihan disisihkan ${formatIDR(budget.dailyGuidance.reservedBillsMinor)}`
+                    {dailyGuidanceStatusMeta(daily.status).label}
+                    {" · "}Sisa {daily.remainingDays} hari
+                    {daily.reservedBillsMinor > 0
+                      ? ` · Tagihan disisihkan ${formatIDR(daily.reservedBillsMinor)}`
+                      : ""}
+                    {daily.status === "over_daily" && daily.tomorrowEstimateMinor !== null
+                      ? ` · Besok otomatis jadi ${formatIDR(daily.tomorrowEstimateMinor)}`
                       : ""}
                   </p>
                 </div>

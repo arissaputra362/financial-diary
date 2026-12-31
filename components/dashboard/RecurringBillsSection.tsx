@@ -12,9 +12,11 @@ import { RecurringBillFormSheet } from "./RecurringBillFormSheet";
 export function RecurringBillsSection({
   scope,
   canManage,
+  onChanged,
 }: {
   scope: "SHARED" | "PERSONAL";
   canManage: boolean;
+  onChanged?: () => void;
 }) {
   const walletScope = scope === "SHARED" ? "SHARING" : "PERSONAL";
   const [bills, setBills] = useState<RecurringBillDTO[]>([]);
@@ -61,6 +63,7 @@ export function RecurringBillsSection({
       const updated = response.data.bill;
       setBills((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setUndoTarget(updated);
+      onChanged?.();
     } catch {
       setError("Tagihan belum bisa ditandai lunas. Periksa koneksimu.");
     } finally {
@@ -83,6 +86,7 @@ export function RecurringBillsSection({
       }
       const updated = response.data.bill;
       setBills((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      onChanged?.();
     } catch {
       setError("Pembayaran belum bisa dibatalkan. Periksa koneksimu.");
     } finally {
@@ -210,8 +214,12 @@ export function RecurringBillsSection({
             return exists ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved];
           });
           void load();
+          onChanged?.();
         }}
-          onDeleted={(id) => setBills((current) => current.filter((item) => item.id !== id))}
+          onDeleted={(id) => {
+            setBills((current) => current.filter((item) => item.id !== id));
+            onChanged?.();
+          }}
         />
       ) : null}
 

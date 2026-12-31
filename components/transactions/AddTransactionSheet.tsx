@@ -246,6 +246,8 @@ export function AddTransactionSheet({ open, initialMode = "manual", initialType 
                   onSwitchToScan={() => setTab("scan")}
                   onDirtyChange={setDirty}
                   onBusyChange={setBusy}
+                  templateCount={templates.length}
+                  onFavoriteSaved={() => void loadTemplates()}
                 />
               ) : (
                 <ReceiptScanner

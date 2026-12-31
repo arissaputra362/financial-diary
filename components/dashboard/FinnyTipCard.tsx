@@ -23,7 +23,10 @@ const SCOPE_OPTIONS = [
 
 function remainingCopy(guidance: BudgetDailyGuidanceDTO): string {
   if (!guidance.isSet) return "Belum diatur";
-  if (guidance.status === "over_monthly") return "Lewat budget";
+  if (guidance.status === "over_monthly") return formatIDR(0);
+  if (guidance.status === "over_daily") {
+    return `Lewat ${formatIDR(Math.abs(guidance.todayRemainingMinor ?? 0))}`;
+  }
   return formatIDR(guidance.todayRemainingMinor ?? 0);
 }
 
@@ -58,7 +61,11 @@ export function FinnyTipCard({
   const caption = !guidance.isSet
     ? `Atur budget ${dailyGuidanceScopeLabel(guidance.scope).toLowerCase()} untuk melihat batas harian.`
     : guidance.status === "over_daily"
-      ? `Sudah lewat ${formatIDR(Math.abs(guidance.todayRemainingMinor ?? 0))} dari batas hari ini.`
+      ? `Sudah lewat ${formatIDR(Math.abs(guidance.todayRemainingMinor ?? 0))} dari batas hari ini.${
+          guidance.tomorrowEstimateMinor !== null
+            ? ` Besok otomatis jadi ${formatIDR(guidance.tomorrowEstimateMinor)}.`
+            : ""
+        }`
       : guidance.status === "over_monthly"
         ? `Budget periode ini lewat ${formatIDR(Math.abs(guidance.remainingMinor ?? 0))}.`
         : `Dari batas ${formatIDR(guidance.dailyStartLimitMinor ?? 0)} per hari.`;

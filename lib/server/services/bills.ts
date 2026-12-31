@@ -142,6 +142,16 @@ export class RecurringBillService {
     bills: RecurringBillRecord[],
     now: Date,
   ): Promise<RecurringBillDTO[]> {
+    return this.toDTOsWithRepos(this.repos, actor, bills, now);
+  }
+
+  /** Build DTOs from the caller's transaction-bound repositories, never a stale read. */
+  private async toDTOsWithRepos(
+    repos: LedgerRepositories,
+    actor: WalletActor,
+    bills: RecurringBillRecord[],
+    now: Date,
+  ): Promise<RecurringBillDTO[]> {
     const today = jakartaDateOnly(now);
     const periods = new Map<"SHARING" | "PERSONAL", MonthPeriod>();
     periods.set("SHARING", await this.periodFor(actor, "SHARING", now));
@@ -149,22 +159,41 @@ export class RecurringBillService {
     const paymentsByScope = new Map<"SHARING" | "PERSONAL", Map<string, RecurringBillPaymentRecord>>();
     for (const scope of ["SHARING", "PERSONAL"] as const) {
       const period = periods.get(scope)!;
-      const payments = await this.repos.recurringBill.listActivePaymentsForPeriod(
+      const payments = await repos.recurringBill.listActivePaymentsForPeriod(
         actor.householdId,
         period.budgetPeriodStart,
       );
       paymentsByScope.set(scope, new Map(payments.map((payment) => [payment.billId, payment])));
     }
-    const refs = await this.walletRefs(actor.householdId, bills);
+    const refs = this.walletRefsWithRepos(repos, actor.householdId, bills);
+    const resolvedRefs = await refs;
     return bills.map((bill) =>
       this.toDTO(
         bill,
         periods.get(bill.scope)!,
         paymentsByScope.get(bill.scope)?.get(bill.id) ?? null,
-        refs.get(bill.walletId) ?? null,
+        resolvedRefs.get(bill.walletId) ?? null,
         today,
       ),
     );
+  }
+
+  private walletRefsWithRepos(
+    repos: LedgerRepositories,
+    householdId: string,
+    bills: RecurringBillRecord[],
+  ): Promise<Map<string, WalletRefDTO>> {
+    return repos.wallet
+      .findManyByIdsAnyWallet(
+        householdId,
+        bills.map((bill) => bill.walletId),
+      )
+      .then(
+        (refs) =>
+          new Map<string, WalletRefDTO>(
+            refs.map((ref) => [ref.id, { id: ref.id, name: ref.name, scope: ref.scope }]),
+          ),
+      );
   }
 
   async list(actor: WalletActor, scopeFilter: BillScopeFilter = "all", now: Date = new Date()): Promise<RecurringBillDTO[]> {
@@ -299,7 +328,7 @@ export class RecurringBillService {
       }
       throw error;
     }
-    const [dto] = await this.toDTOs(actor, [bill], now);
+    const [dto] = await this.toDTOsWithRepos(repos, actor, [bill], now);
     const transaction: TransactionDTO = toTransactionDTO(row, {
       id: wallet.id,
       name: wallet.name,
@@ -309,15 +338,17 @@ export class RecurringBillService {
   }
 
   async undoPay(actor: WalletActor, id: string, now: Date = new Date()): Promise<{ bill: RecurringBillDTO }> {
-    const bill = await this.repos.recurringBill.findById(actor.householdId, id);
-    if (!bill || !this.canView(actor, bill)) throw notFound("Tagihan tidak ditemukan.");
-    const period = await this.periodFor(actor, bill.scope, now);
-    const payment = await this.repos.recurringBill.findActivePayment(bill.id, period.budgetPeriodStart);
-    if (!payment) throw notFound("Pembayaran tagihan periode ini tidak ditemukan.");
-    await this.repos.recurringBill.markPaymentUndone(actor.householdId, payment.id);
-    await this.repos.transaction.softDelete(actor, payment.transactionId, actor.userId);
-    const [dto] = await this.toDTOs(actor, [bill], now);
-    return { bill: dto };
+    return this.transaction(async (repos) => {
+      const bill = await repos.recurringBill.findById(actor.householdId, id);
+      if (!bill || !this.canView(actor, bill)) throw notFound("Tagihan tidak ditemukan.");
+      const period = await this.periodFor(actor, bill.scope, now);
+      const payment = await repos.recurringBill.findActivePayment(bill.id, period.budgetPeriodStart);
+      if (!payment) throw notFound("Pembayaran tagihan periode ini tidak ditemukan.");
+      await repos.recurringBill.markPaymentUndone(actor.householdId, payment.id);
+      await repos.transaction.softDelete(actor, payment.transactionId, actor.userId);
+      const [dto] = await this.toDTOsWithRepos(repos, actor, [bill], now);
+      return { bill: dto! };
+    });
   }
 
   /** Unpaid bills due within 7 days (including overdue ones in the current period). */

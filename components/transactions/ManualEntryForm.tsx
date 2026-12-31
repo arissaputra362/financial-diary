@@ -54,6 +54,9 @@ export interface ManualEntryFormProps {
   onSwitchToScan?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Parent-known active favorite count; falls back to a local fetch when absent. */
+  templateCount?: number | null;
+  onFavoriteSaved?: () => void;
 }
 
 /**
@@ -61,7 +64,7 @@ export interface ManualEntryFormProps {
  * amount once; the server creates both legs. All copy is plain Indonesian and
  * errors render per field.
  */
-export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OUT", onUpdated, onCancel, onSwitchToScan, onDirtyChange, onBusyChange }: ManualEntryFormProps) {
+export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OUT", onUpdated, onCancel, onSwitchToScan, onDirtyChange, onBusyChange, templateCount, onFavoriteSaved }: ManualEntryFormProps) {
   const initialRowId = initialRow?.id;
   const isEditing = Boolean(initialRowId);
   const formRef = useRef<HTMLFormElement>(null);
@@ -115,7 +118,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const [submitting, setSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialRow));
   const [saveAsTemplate, setSaveAsTemplate] = useState(false);
-  const [templateCount, setTemplateCount] = useState<number | null>(null);
+  const [loadedTemplateCount, setLoadedTemplateCount] = useState<number | null>(null);
 
   // Read local preferences after hydration so server and first client render match.
   useEffect(() => {
@@ -142,17 +145,17 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   }, [initialRowId]);
 
   useEffect(() => {
-    if (initialRowId) return;
+    if (initialRowId || templateCount !== undefined) return;
     let active = true;
     apiRequest<{ templates: unknown[] }>("/api/templates")
       .then((response) => {
-        if (active && response.ok) setTemplateCount(response.data?.templates?.length ?? 0);
+        if (active && response.ok) setLoadedTemplateCount(response.data?.templates?.length ?? 0);
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [initialRowId]);
+  }, [initialRowId, templateCount]);
 
   useEffect(() => {
     if (initialRowId || type === "TRANSFER" || !lastUsedWalletId) return;
@@ -353,6 +356,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
               note: note.trim() || null,
             }),
           });
+          onFavoriteSaved?.();
         } catch {
           /* The saved transaction stays valid even if the favorite was not stored. */
         }
@@ -605,7 +609,7 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         </>
       )}
 
-      {!initialRow && type === "MONEY_OUT" && (templateCount ?? 0) < 6 ? (
+      {!initialRow && type === "MONEY_OUT" && (templateCount ?? loadedTemplateCount ?? 0) < 6 ? (
         <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold text-ink">
           <input
             type="checkbox"
