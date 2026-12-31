@@ -26,6 +26,7 @@ import type {
   OcrRetryControlErrorCode,
   OcrUploadResultDTO,
   TransactionDTO,
+  TransactionType,
   WalletDTO,
 } from "@/types/api";
 import { categoriesForType, CategoryIcon, CATEGORY_LABELS } from "./categories";
@@ -53,7 +54,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [job, setJob] = useState<OcrJobDTO | null>(null);
   const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
-  const [txType, setTxType] = useState<"MONEY_OUT" | "MONEY_IN">("MONEY_OUT");
+  const [txType, setTxType] = useState<TransactionType>("MONEY_OUT");
   const [merchant, setMerchant] = useState("");
   const [note, setNote] = useState("");
   const [amountDigits, setAmountDigits] = useState("");
@@ -63,7 +64,10 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
   const [occurredAt, setOccurredAt] = useState(todayJakarta());
   const [category, setCategory] = useState<string | null>(null);
   const [wallet, setWallet] = useState<WalletDTO | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [fromWallet, setFromWallet] = useState<WalletDTO | null>(null);
+  const [toWallet, setToWallet] = useState<WalletDTO | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<"wallet" | "from" | "to" | null>(null);
+  const [createTarget, setCreateTarget] = useState<"wallet" | "from" | "to" | null>(null);
   /* C-32: remount key, so a picker opened after a create lists the new wallet. */
   const [pickerKey, setPickerKey] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
@@ -196,16 +200,45 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
     setMissingFields(draft.missingFields);
     setConfidence(draft.confidence);
     setWallet(null);
+    setFromWallet(null);
+    setToWallet(null);
+    setPickerTarget(null);
+    setCreateTarget(null);
     setFieldErrors({});
     setFormError(null);
     setStep("review");
   };
 
-  const changeReviewType = (next: "MONEY_OUT" | "MONEY_IN") => {
+  const bindWallet = (target: "wallet" | "from" | "to" | null, selected: WalletDTO) => {
+    if (target === "from") setFromWallet(selected);
+    else if (target === "to") setToWallet(selected);
+    else setWallet(selected);
+  };
+
+  const clearWalletFieldErrors = () => {
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next.walletId;
+      delete next.fromWalletId;
+      delete next.toWalletId;
+      return next;
+    });
+  };
+
+  const changeReviewType = (next: TransactionType) => {
+    if (next === "TRANSFER") {
+      if (txType === "MONEY_OUT" && !fromWallet && wallet) setFromWallet(wallet);
+      if (txType === "MONEY_IN" && !toWallet && wallet) setToWallet(wallet);
+    } else if (txType === "TRANSFER" && !wallet) {
+      const preferred = next === "MONEY_IN" ? (toWallet ?? fromWallet) : (fromWallet ?? toWallet);
+      if (preferred) setWallet(preferred);
+    }
     setTxType(next);
-    if (category && !categoriesForType(next).includes(category)) {
+    if (next !== "TRANSFER" && category && !categoriesForType(next).includes(category)) {
       setCategory(null);
     }
+    setFieldErrors({});
+    setFormError(null);
   };
 
   const upload = async (file: File) => {
@@ -471,13 +504,18 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
     setFailureMessage(null);
     setRetryNotice(null);
     setFormError(null);
+    setFromWallet(null);
+    setToWallet(null);
+    setPickerTarget(null);
+    setCreateTarget(null);
     setStep("pick");
   };
 
   const save = async () => {
     if (!job) return;
     const errors: Record<string, string[]> = {};
-    if (missingFields.includes("merchant") && !merchant.trim()) {
+    const isTransfer = txType === "TRANSFER";
+    if (!isTransfer && missingFields.includes("merchant") && !merchant.trim()) {
       errors.merchant = ["Nama toko belum terbaca. Isi dulu."];
     }
     if (!isValidMoneyAmount(amountMinor)) {
@@ -485,7 +523,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
     } else if (amountMinor > INT32_MAX) {
       errors.amountMinor = ["Jumlah terlalu besar."];
     }
-    if (!category) {
+    if (!isTransfer && !category) {
       errors.category = ["Pilih kategori yang sesuai."];
     }
     if (!occurredAt) {
@@ -493,7 +531,13 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
     } else if (occurredAt > todayJakarta()) {
       errors.occurredAt = ["Tanggal tidak boleh di masa depan."];
     }
-    if (!wallet) {
+    if (isTransfer) {
+      if (!fromWallet) errors.fromWalletId = ["Pilih dompet asal."];
+      if (!toWallet) errors.toWalletId = ["Pilih dompet tujuan."];
+      else if (fromWallet && fromWallet.id === toWallet.id) {
+        errors.toWalletId = ["Dompet asal dan tujuan harus berbeda."];
+      }
+    } else if (!wallet) {
       errors.walletId = ["Pilih dompet dulu."];
     }
     if (note.length > 500) {
@@ -505,20 +549,34 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
     setSaving(true);
     setFormError(null);
     try {
+      const payload =
+        txType === "TRANSFER"
+          ? {
+              type: "TRANSFER" as const,
+              amountMinor,
+              occurredAt,
+              merchant: merchant.trim() || undefined,
+              note: note.trim() || undefined,
+              source: "OCR" as const,
+              receiptId: job.receiptId,
+              fromWalletId: fromWallet?.id,
+              toWalletId: toWallet?.id,
+            }
+          : {
+              type: txType,
+              amountMinor,
+              category,
+              occurredAt,
+              merchant: merchant.trim() || undefined,
+              note: note.trim() || undefined,
+              source: "OCR" as const,
+              receiptId: job.receiptId,
+              walletId: wallet?.id,
+            };
       const response = await apiRequest<{ transactions: TransactionDTO[] }>("/api/transactions", {
         method: "POST",
         headers: { "content-type": "application/json", ...idempotencyHeaders() },
-        body: JSON.stringify({
-          type: txType,
-          amountMinor,
-          category,
-          occurredAt,
-          merchant: merchant.trim() || undefined,
-          note: note.trim() || undefined,
-          source: "OCR",
-          receiptId: job.receiptId,
-          walletId: wallet?.id,
-        }),
+        body: JSON.stringify(payload),
       });
 
       if (response.status === 401) {
@@ -526,8 +584,12 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
         return;
       }
       if (!response.ok) {
-        setFieldErrors(response.data?.error?.fieldErrors ?? {});
-        setFormError(response.data?.error?.message ?? "Transaksi belum tersimpan. Coba lagi.");
+        const serverErrors = response.data?.error?.fieldErrors ?? {};
+        const firstFieldError = Object.values(serverErrors).flat()[0];
+        setFieldErrors(serverErrors);
+        setFormError(
+          firstFieldError ?? response.data?.error?.message ?? "Transaksi belum tersimpan. Coba lagi.",
+        );
         return;
       }
       onCreated(response.data?.transactions ?? []);
@@ -717,10 +779,11 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
   if (step === "review" && job) {
     const lowConfidence = confidence !== null && confidence < LOW_CONFIDENCE;
     /* C-28 disclosure: server flag drives variant 2; never inferred from input (A-46). */
+    const receiptTargetWallet = txType === "TRANSFER" ? fromWallet : wallet;
     const disclosure =
-      wallet?.scope === "SHARING"
-        ? `Struk ini akan terhubung ke transaksi di dompet Bersama "${wallet.name}". Foto struknya bisa dilihat anggota keluarga yang sudah disetujui. Rincian transaksimu tetap tersimpan seperti biasa. Dengan menekan "Sudah benar, simpan transaksi", kamu setuju dengan itu.`
-        : wallet && job.receiptSharedWithHousehold
+      receiptTargetWallet?.scope === "SHARING"
+        ? `Struk ini akan terhubung ke transaksi di dompet Bersama "${receiptTargetWallet.name}". Foto struknya bisa dilihat anggota keluarga yang sudah disetujui. Rincian transaksimu tetap tersimpan seperti biasa. Dengan menekan "Sudah benar, simpan transaksi", kamu setuju dengan itu.`
+        : receiptTargetWallet && job.receiptSharedWithHousehold
           ? "Struk ini sudah terhubung ke transaksi di dompet Bersama, jadi foto struknya tetap bisa dilihat anggota keluarga, meskipun transaksi barumu kamu simpan di dompet Pribadi. Rincian transaksi barumu tetap hanya milikmu."
           : null;
     return (
@@ -828,6 +891,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
               [
                 ["MONEY_OUT", "Uang keluar (-)"],
                 ["MONEY_IN", "Uang masuk (+)"],
+                ["TRANSFER", "Transfer"],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -848,6 +912,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
           </div>
         </fieldset>
 
+        {txType !== "TRANSFER" ? (
         <fieldset>
           <legend className="text-xs font-medium uppercase tracking-wider text-ink-2">
             Kategori <span className="text-danger" aria-hidden="true">*</span>
@@ -880,14 +945,86 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
             </p>
           ) : null}
         </fieldset>
+        ) : null}
 
+        {txType === "TRANSFER" ? (
+          <div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-ink-2">
+                  Dari dompet <span className="text-danger" aria-hidden="true">*</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPickerTarget("from")}
+                  aria-haspopup="dialog"
+                  className={cn(
+                    "mt-1.5 flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border bg-card px-4 text-left",
+                    fieldErrors.fromWalletId ? "border-danger" : "border-input-border",
+                  )}
+                >
+                  {fromWallet ? (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ScopePill scope={fromWallet.scope} />
+                      <span className="truncate text-[15px] font-semibold text-ink">{fromWallet.name}</span>
+                    </span>
+                  ) : (
+                    <span className="text-sm text-ink-2">Pilih dompet</span>
+                  )}
+                  <span aria-hidden="true" className="text-ink-3">
+                    &gt;
+                  </span>
+                </button>
+                {fieldErrors.fromWalletId?.[0] ? (
+                  <p role="alert" className="mt-1.5 text-xs text-danger">
+                    {fieldErrors.fromWalletId[0]}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-ink-2">
+                  Ke dompet <span className="text-danger" aria-hidden="true">*</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPickerTarget("to")}
+                  aria-haspopup="dialog"
+                  className={cn(
+                    "mt-1.5 flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border bg-card px-4 text-left",
+                    fieldErrors.toWalletId ? "border-danger" : "border-input-border",
+                  )}
+                >
+                  {toWallet ? (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ScopePill scope={toWallet.scope} />
+                      <span className="truncate text-[15px] font-semibold text-ink">{toWallet.name}</span>
+                    </span>
+                  ) : (
+                    <span className="text-sm text-ink-2">Pilih dompet</span>
+                  )}
+                  <span aria-hidden="true" className="text-ink-3">
+                    &gt;
+                  </span>
+                </button>
+                {fieldErrors.toWalletId?.[0] ? (
+                  <p role="alert" className="mt-1.5 text-xs text-danger">
+                    {fieldErrors.toWalletId[0]}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <p className="mt-1.5 text-xs text-ink-3">
+              Masukkan jumlah sekali saja; kedua sisi transfer dibuat otomatis.
+            </p>
+          </div>
+        ) : (
         <div>
           <p className="text-xs font-medium uppercase tracking-wider text-ink-2">
             {txType === "MONEY_IN" ? "Ke dompet" : "Dari dompet"} <span className="text-danger" aria-hidden="true">*</span>
           </p>
           <button
             type="button"
-            onClick={() => setPickerOpen(true)}
+            onClick={() => setPickerTarget("wallet")}
             aria-haspopup="dialog"
             className={cn(
               "mt-1.5 flex min-h-12 w-full items-center justify-between gap-2 rounded-2xl border bg-card px-4 text-left",
@@ -913,6 +1050,7 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
           ) : null}
           <p className="mt-1.5 text-xs text-ink-3">Pilih di mana uang catatan ini dihitung.</p>
         </div>
+        )}
 
         {disclosure ? (
           <div role="note" className="rounded-2xl bg-surface-subtle px-4 py-3 text-sm text-ink-2">
@@ -954,20 +1092,23 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
         </button>
         <WalletPickerSheet
           key={pickerKey}
-          open={pickerOpen}
-          selectedWalletId={wallet?.id ?? null}
-          onClose={() => setPickerOpen(false)}
+          open={pickerTarget !== null}
+          selectedWalletId={
+            pickerTarget === "from"
+              ? (fromWallet?.id ?? null)
+              : pickerTarget === "to"
+                ? (toWallet?.id ?? null)
+                : (wallet?.id ?? null)
+          }
+          onClose={() => setPickerTarget(null)}
           onSelect={(selected) => {
-            setWallet(selected);
-            setFieldErrors((current) => {
-              const next = { ...current };
-              delete next.walletId;
-              return next;
-            });
+            bindWallet(pickerTarget, selected);
+            clearWalletFieldErrors();
           }}
           onCreate={() => {
             /* C-32: close the picker first, then open the create sheet on top. */
-            setPickerOpen(false);
+            setCreateTarget(pickerTarget);
+            setPickerTarget(null);
             setPickerKey((key) => key + 1);
             setFormOpen(true);
           }}
@@ -976,10 +1117,15 @@ export function ReceiptScanner({ onCreated, onCancel, onSwitchToManual }: Receip
           key={formOpen ? "open" : "closed"}
           open={formOpen}
           mode="create"
-          onClose={() => setFormOpen(false)}
-          onSaved={(created) => {
-            setWallet(created);
+          onClose={() => {
             setFormOpen(false);
+            setCreateTarget(null);
+          }}
+          onSaved={(created) => {
+            bindWallet(createTarget, created);
+            clearWalletFieldErrors();
+            setFormOpen(false);
+            setCreateTarget(null);
           }}
         />
         {fileInputs}

@@ -636,6 +636,7 @@ export function StatementImportSheet({
         ariaLabelledBy="statement-import-title"
         zIndexClassName="z-[60]"
         panelClassName="flex max-h-[calc(100dvh-1rem)] max-w-3xl flex-col overflow-hidden p-0 sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:p-0"
+        dragHandleClassName="mt-0 mb-0 pt-3 pb-1"
       >
         {({ requestClose }) => (
           <>

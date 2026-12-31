@@ -120,7 +120,8 @@ export function WalletPickerSheet({
       onClose={handleClose}
       ariaLabelledBy="wallet-picker-title"
       zIndexClassName={zIndexClassName}
-      panelClassName="flex max-h-[88vh] max-w-lg flex-col overflow-hidden p-0 sm:max-h-[82vh]"
+      panelClassName="flex max-h-[88dvh] max-w-lg flex-col overflow-hidden p-0 sm:max-h-[82dvh]"
+      dragHandleClassName="mt-0 mb-0 pt-3 pb-1"
     >
       {({ requestClose }) => {
         const closeFromButton = () => {

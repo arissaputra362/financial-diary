@@ -170,13 +170,8 @@ export class TransactionService {
         throw unprocessable({ walletId: ["Pilih dompet."] });
       }
     }
-    if (input.source === "OCR") {
-      if (input.type === "TRANSFER") {
-        throw unprocessable({ type: ["Transfer belum bisa lewat scan struk."] });
-      }
-      if (!input.receiptId) {
-        throw unprocessable({ receiptId: ["Struk tidak ditemukan."] });
-      }
+    if (input.source === "OCR" && !input.receiptId) {
+      throw unprocessable({ receiptId: ["Struk tidak ditemukan."] });
     }
   }
 
@@ -249,12 +244,18 @@ export class TransactionService {
       const lockOrder = [from.id, to.id].sort();
       for (const walletId of lockOrder) await repos.wallet.lockWallet(walletId);
 
+      if (input.source === "OCR" && input.receiptId) {
+        const receipt = await repos.receipt.findById(actor.householdId, input.receiptId);
+        if (!receipt) throw notFound("Struk tidak ditemukan.");
+      }
+
       const transferGroupId = randomUUID();
       const out = await repos.transaction.create({
         ...base,
         type: "MONEY_OUT",
         category: null,
         source: input.source,
+        receiptId: input.source === "OCR" ? input.receiptId ?? null : null,
         transferGroupId,
         walletId: from.id,
       });
@@ -263,15 +264,18 @@ export class TransactionService {
         type: "MONEY_IN",
         category: null,
         source: input.source,
+        receiptId: null,
         transferGroupId,
         walletId: to.id,
       });
+      const fromRef = { id: from.id, name: from.name, scope: from.scope };
+      const toRef = { id: to.id, name: to.name, scope: to.scope };
       return {
         status: 201,
         body: {
           transactions: [
-            toTransactionDTO(out, { id: from.id, name: from.name, scope: from.scope }),
-            toTransactionDTO(inn, { id: to.id, name: to.name, scope: to.scope }),
+            toTransactionDTO(out, fromRef, toRef),
+            toTransactionDTO(inn, toRef, fromRef),
           ] satisfies TransactionDTO[],
         },
       };
