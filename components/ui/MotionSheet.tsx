@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, m, useDragControls, type PanInfo } from "motion/react";
 import { useDialogFocusTrap } from "@/hooks/useDialogFocusTrap";
 import { triggerHaptic } from "@/lib/haptics";
@@ -29,6 +30,7 @@ export interface MotionSheetProps {
   panelId?: string;
   panelDataTestId?: string;
   overlayClassName?: string;
+  dragHandleClassName?: string;
   children: ReactNode | ((helpers: { requestClose: () => void }) => ReactNode);
 }
 
@@ -62,6 +64,18 @@ function getServerMobileSnapshot() {
   return false;
 }
 
+function subscribeEmpty() {
+  return () => {};
+}
+
+function getClientSnapshot() {
+  return true;
+}
+
+function getServerMountedSnapshot() {
+  return false;
+}
+
 /**
  * Shared physics-driven bottom sheet (mobile) & spring dialog (desktop) (AC-TACT-2).
  * Integrates `useDialogFocusTrap` so nested sheets peel one layer at a time on Escape.
@@ -81,6 +95,7 @@ export function MotionSheet({
   panelId,
   panelDataTestId,
   overlayClassName,
+  dragHandleClassName,
   children,
 }: MotionSheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -89,6 +104,11 @@ export function MotionSheet({
     subscribeMobile,
     getMobileSnapshot,
     getServerMobileSnapshot,
+  );
+  const isMounted = useSyncExternalStore(
+    subscribeEmpty,
+    getClientSnapshot,
+    getServerMountedSnapshot,
   );
 
   const requestClose = useCallback(() => {
@@ -102,6 +122,7 @@ export function MotionSheet({
     if (!isMobile) return;
     const target = event.target as HTMLElement | null;
     if (!target) return;
+    if (!panelRef.current?.contains(target)) return;
 
     const inHandle = Boolean(target.closest("[data-sheet-drag-handle]"));
     if (!inHandle) {
@@ -133,7 +154,9 @@ export function MotionSheet({
     }
   };
 
-  return (
+  if (!isMounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <m.div
@@ -143,8 +166,10 @@ export function MotionSheet({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: "easeOut" }}
           onMouseDown={(event) => {
+            event.stopPropagation();
             if (event.target === event.currentTarget) requestClose();
           }}
+          onPointerDown={(event) => event.stopPropagation()}
           inert={inert ? true : undefined}
           aria-hidden={inert ? true : undefined}
           className={cn(
@@ -199,7 +224,10 @@ export function MotionSheet({
             <div
               data-sheet-drag-handle=""
               aria-hidden="true"
-              className="-mt-4 mb-1 flex touch-none cursor-grab justify-center py-3.5 active:cursor-grabbing sm:hidden"
+              className={cn(
+                "shrink-0 -mt-4 mb-1 flex touch-none cursor-grab justify-center py-3.5 active:cursor-grabbing sm:hidden",
+                dragHandleClassName,
+              )}
             >
               <span className="h-1.5 w-11 rounded-full bg-input-border" />
             </div>
@@ -207,6 +235,7 @@ export function MotionSheet({
           </m.div>
         </m.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
