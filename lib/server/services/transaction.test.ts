@@ -147,15 +147,75 @@ describe("TransactionService", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
   });
 
-  it("rejects transfer from OCR (not supported in the MVP)", async () => {
+  const seedReceipt = () => {
+    ctx.store.receipts.push({
+      id: RECEIPT,
+      householdId: HOUSEHOLD,
+      uploadedByUserId: USER,
+      contentSha256: "b".repeat(64),
+      mimeType: "image/jpeg",
+      sizeBytes: 100,
+      storageKey: "receipts/transfer",
+    });
+  };
+
+  const ocrTransferInput = (overrides: Record<string, unknown> = {}) => ({
+    type: "TRANSFER" as const,
+    amountMinor: 10_000,
+    occurredAt: jakartaDateOnly(),
+    fromWalletId: WALLET,
+    toWalletId: WALLET_B,
+    source: "OCR" as const,
+    receiptId: RECEIPT,
+    ...overrides,
+  });
+
+  it("creates an OCR transfer with the receipt on the outgoing leg only", async () => {
+    seedReceipt();
+    const result = await ctx.service.createFromOcr(actor, ocrTransferInput());
+    expect(result.status).toBe(201);
+    const rows = (result.body as { transactions: Array<Record<string, unknown>> }).transactions;
+    expect(rows).toHaveLength(2);
+    const out = rows.find((row) => row.type === "MONEY_OUT")!;
+    const inn = rows.find((row) => row.type === "MONEY_IN")!;
+    expect(out.receiptId).toBe(RECEIPT);
+    expect(inn.receiptId).toBeNull();
+    expect(out.source).toBe("OCR");
+    expect(inn.source).toBe("OCR");
+    expect(out.category).toBeNull();
+    expect(inn.category).toBeNull();
+    expect(out.transferGroupId).toBe(inn.transferGroupId);
+    expect(out.transferCounterpartWallet).toMatchObject({ id: WALLET_B });
+    expect(inn.transferCounterpartWallet).toMatchObject({ id: WALLET });
+    expect(ctx.store.transactions).toHaveLength(2);
+  });
+
+  it("rejects an OCR transfer without receiptId (422)", async () => {
     await expect(
-      ctx.service.createFromOcr(actor, {
-        type: "TRANSFER",
-        amountMinor: 10_000,
-        occurredAt: jakartaDateOnly(),
-        source: "OCR",
-      }),
-    ).rejects.toMatchObject({ statusCode: 422 });
+      ctx.service.createFromOcr(actor, ocrTransferInput({ receiptId: undefined })),
+    ).rejects.toMatchObject({ statusCode: 422, fieldErrors: { receiptId: ["Struk tidak ditemukan."] } });
+    expect(ctx.store.transactions).toHaveLength(0);
+  });
+
+  it("rejects an OCR transfer whose receipt is not found (404)", async () => {
+    await expect(
+      ctx.service.createFromOcr(
+        actor,
+        ocrTransferInput({ receiptId: "55555555-5555-4555-8555-555555555555" }),
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(ctx.store.transactions).toHaveLength(0);
+  });
+
+  it("rejects an OCR transfer to the same wallet (422)", async () => {
+    seedReceipt();
+    await expect(
+      ctx.service.createFromOcr(actor, ocrTransferInput({ toWalletId: WALLET })),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      fieldErrors: { toWalletId: ["Dompet asal dan tujuan harus berbeda."] },
+    });
+    expect(ctx.store.transactions).toHaveLength(0);
   });
 
   it("replays the committed response for the same idempotency key + payload (AC-F3-8)", async () => {
