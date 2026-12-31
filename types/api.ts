@@ -159,6 +159,32 @@ export type BudgetCycleDTO = {
   day: number | null;
 };
 
+export type DailyGuidanceStatus =
+  | "unset"
+  | "safe"
+  | "warning"
+  | "over_daily"
+  | "over_monthly";
+
+export type BudgetDailyGuidanceDTO = {
+  scope: "PERSONAL" | "SHARED";
+  isSet: boolean;
+  status: DailyGuidanceStatus;
+  budgetMinor: number | null;
+  remainingMinor: number | null;
+  spentMinor: number;
+  spentTodayMinor: number;
+  remainingDays: number;
+  startOfDayRemainingMinor: number | null;
+  reservedBillsMinor: number;
+  reservedBillsCount: number;
+  dailyStartLimitMinor: number | null;
+  todayRemainingMinor: number | null;
+  tomorrowEstimateMinor: number | null;
+  spentPercent: number;
+  todayPercent: number;
+};
+
 export type MonthlyBudgetDTO = {
   periodStart: string;
   periodEnd: string;
@@ -172,6 +198,66 @@ export type MonthlyBudgetDTO = {
   cycle: BudgetCycleDTO;
   /** A cycle change that starts at the next period boundary, if any. */
   nextCycle: (BudgetCycleDTO & { effectiveFrom: string }) | null;
+  /** Safe-to-spend guidance for today, isolated per scope. */
+  dailyGuidance: BudgetDailyGuidanceDTO;
+};
+
+/* ── Retention Phase 1: Catat 1-ketuk & Tagihan Rutin ──────────────── */
+
+export type QuickTemplateDTO = {
+  id: string;
+  label: string;
+  type: "MONEY_IN" | "MONEY_OUT";
+  amountMinor: number;
+  category: string;
+  walletId: string;
+  wallet: WalletRefDTO | null;
+  note: string | null;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type QuickTemplateListDTO = {
+  templates: QuickTemplateDTO[];
+};
+
+export type RecurringBillDTO = {
+  id: string;
+  scope: WalletScope;
+  name: string;
+  amountMinor: number;
+  dueDay: number;
+  category: string;
+  walletId: string;
+  wallet: WalletRefDTO | null;
+  note: string | null;
+  isActive: boolean;
+  createdByUserId: string;
+  dueDate: string | null;
+  daysUntilDue: number | null;
+  paidThisPeriod: boolean;
+  paidAt: string | null;
+  paymentTransactionId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type RecurringBillListDTO = {
+  bills: RecurringBillDTO[];
+};
+
+export type UpcomingBillDTO = {
+  id: string;
+  scope: WalletScope;
+  name: string;
+  amountMinor: number;
+  dueDay: number;
+  category: string;
+  walletId: string;
+  wallet: WalletRefDTO | null;
+  dueDate: string | null;
+  daysUntilDue: number | null;
 };
 
 /** Lean goal projection for the dashboard card (AC-F2-9). */
@@ -215,6 +301,8 @@ export type DashboardDTO = {
   recentActivity: TransactionDTO[];
   /** Jakarta calendar days since the latest active visible row, null when none. */
   daysSinceLastTransaction: number | null;
+  /** Unpaid recurring bills due within the next 7 days (incl. overdue this period). */
+  upcomingBills: UpcomingBillDTO[];
 };
 
 /* ── Monthly report (feat-reporting, AC-F7-1..15) ───────────────────── */

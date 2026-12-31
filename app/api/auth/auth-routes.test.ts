@@ -51,6 +51,8 @@ function context(overrides: Partial<AuthenticatedContext> = {}): AuthenticatedCo
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
     adjustments: {} as AuthenticatedContext["adjustments"],
+    templates: {} as AuthenticatedContext["templates"],
+    bills: {} as AuthenticatedContext["bills"],
     ...overrides,
   };
 }

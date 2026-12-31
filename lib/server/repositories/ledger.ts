@@ -122,6 +122,8 @@ export interface ListFilters {
 export interface AggregateScope {
   walletScope?: WalletScopeValue;
   walletOwnerUserId?: string;
+  /** Rows to omit (e.g. recurring-bill payments already reserved separately). */
+  excludeTransactionIds?: string[];
 }
 
 export interface Paged<T> {
@@ -452,6 +454,124 @@ export interface PersonalBudgetCycleRepository {
   updateUser(userId: string, input: BudgetCycleWrite): Promise<void>;
 }
 
+export interface QuickTemplateRecord {
+  id: string;
+  householdId: string;
+  userId: string;
+  label: string;
+  type: StoredTransactionType;
+  amountMinor: number;
+  category: string;
+  walletId: string;
+  note: string | null;
+  sortOrder: number;
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface QuickTemplateRepository {
+  listActive(householdId: string, userId: string): Promise<QuickTemplateRecord[]>;
+  findActive(householdId: string, userId: string, id: string): Promise<QuickTemplateRecord | null>;
+  countActive(householdId: string, userId: string): Promise<number>;
+  create(data: {
+    householdId: string;
+    userId: string;
+    label: string;
+    type: StoredTransactionType;
+    amountMinor: number;
+    category: string;
+    walletId: string;
+    note?: string | null;
+    sortOrder?: number;
+  }): Promise<QuickTemplateRecord>;
+  update(
+    householdId: string,
+    userId: string,
+    id: string,
+    patch: {
+      label?: string;
+      type?: StoredTransactionType;
+      amountMinor?: number;
+      category?: string;
+      walletId?: string;
+      note?: string | null;
+      sortOrder?: number;
+    },
+  ): Promise<QuickTemplateRecord | null>;
+  softDelete(householdId: string, userId: string, id: string): Promise<boolean>;
+}
+
+export interface RecurringBillRecord {
+  id: string;
+  householdId: string;
+  createdByUserId: string;
+  scope: WalletScopeValue;
+  name: string;
+  amountMinor: number;
+  dueDay: number;
+  category: string;
+  walletId: string;
+  note: string | null;
+  isActive: boolean;
+  deletedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RecurringBillPaymentRecord {
+  id: string;
+  billId: string;
+  householdId: string;
+  periodStart: Date;
+  transactionId: string;
+  paidByUserId: string;
+  paidAt: Date;
+  undoneAt: Date | null;
+}
+
+export interface RecurringBillRepository {
+  listActiveForHousehold(householdId: string): Promise<RecurringBillRecord[]>;
+  findById(householdId: string, id: string): Promise<RecurringBillRecord | null>;
+  create(data: {
+    householdId: string;
+    createdByUserId: string;
+    scope: WalletScopeValue;
+    name: string;
+    amountMinor: number;
+    dueDay: number;
+    category: string;
+    walletId: string;
+    note?: string | null;
+    isActive?: boolean;
+  }): Promise<RecurringBillRecord>;
+  update(
+    householdId: string,
+    id: string,
+    patch: {
+      name?: string;
+      amountMinor?: number;
+      dueDay?: number;
+      category?: string;
+      walletId?: string;
+      note?: string | null;
+      isActive?: boolean;
+    },
+  ): Promise<RecurringBillRecord | null>;
+  softDelete(householdId: string, id: string): Promise<boolean>;
+  findActivePayment(billId: string, periodStart: Date): Promise<RecurringBillPaymentRecord | null>;
+  listActivePaymentsForPeriod(householdId: string, periodStart: Date): Promise<RecurringBillPaymentRecord[]>;
+  findActivePaymentByTransaction(householdId: string, transactionId: string): Promise<RecurringBillPaymentRecord | null>;
+  createPayment(data: {
+    billId: string;
+    householdId: string;
+    periodStart: Date;
+    transactionId: string;
+    paidByUserId: string;
+  }): Promise<RecurringBillPaymentRecord>;
+  markPaymentUndone(householdId: string, id: string): Promise<boolean>;
+}
+
 export interface IdempotencyRepository {
   /** Insert-as-claim (unique constraint); returns the existing row on conflict. */
   claim(userId: string, key: string, requestHash: string, ttlHours: number): Promise<{ claimed: boolean; existing?: { requestHash: string; responseStatus: number | null; responseBody: unknown } }>;
@@ -701,6 +821,9 @@ export function createTransactionRepository(db: Db): TransactionRepository {
           householdId,
           ...ACTIVE,
           ...scopeFilter(scope),
+          ...(scope?.excludeTransactionIds?.length
+            ? { id: { notIn: scope.excludeTransactionIds } }
+            : {}),
           type: range.type,
           transferGroupId: null,
           excludeFromBudget: false,
@@ -1344,6 +1467,109 @@ export function createIdempotencyRepository(db: Db): IdempotencyRepository {
   };
 }
 
+export function createQuickTemplateRepository(db: Db): QuickTemplateRepository {
+  const numberize = <T extends { amountMinor: unknown }>(row: T) => ({ ...row, amountMinor: Number(row.amountMinor) });
+  return {
+    async listActive(householdId, userId) {
+      const rows = await db.quickTemplate.findMany({
+        where: { householdId, userId, deletedAt: null },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      });
+      return rows.map(numberize);
+    },
+    async findActive(householdId, userId, id) {
+      const row = await db.quickTemplate.findFirst({ where: { id, householdId, userId, deletedAt: null } });
+      return row ? numberize(row) : null;
+    },
+    async countActive(householdId, userId) {
+      return db.quickTemplate.count({ where: { householdId, userId, deletedAt: null } });
+    },
+    async create(data) {
+      const row = await db.quickTemplate.create({ data });
+      return numberize(row);
+    },
+    async update(householdId, userId, id, patch) {
+      const result = await db.quickTemplate.updateMany({
+        where: { id, householdId, userId, deletedAt: null },
+        data: patch,
+      });
+      if (result.count === 0) return null;
+      const row = await db.quickTemplate.findFirst({ where: { id, householdId, userId, deletedAt: null } });
+      return row ? numberize(row) : null;
+    },
+    async softDelete(householdId, userId, id) {
+      const result = await db.quickTemplate.updateMany({
+        where: { id, householdId, userId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      return result.count > 0;
+    },
+  };
+}
+
+export function createRecurringBillRepository(db: Db): RecurringBillRepository {
+  const numberize = <T extends { amountMinor: unknown }>(row: T) => ({ ...row, amountMinor: Number(row.amountMinor) });
+  return {
+    async listActiveForHousehold(householdId) {
+      const rows = await db.recurringBill.findMany({
+        where: { householdId, deletedAt: null, isActive: true },
+        orderBy: [{ dueDay: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      });
+      return rows.map(numberize);
+    },
+    async findById(householdId, id) {
+      const row = await db.recurringBill.findFirst({ where: { id, householdId, deletedAt: null } });
+      return row ? numberize(row) : null;
+    },
+    async create(data) {
+      const row = await db.recurringBill.create({ data });
+      return numberize(row);
+    },
+    async update(householdId, id, patch) {
+      const result = await db.recurringBill.updateMany({
+        where: { id, householdId, deletedAt: null },
+        data: patch,
+      });
+      if (result.count === 0) return null;
+      const row = await db.recurringBill.findFirst({ where: { id, householdId, deletedAt: null } });
+      return row ? numberize(row) : null;
+    },
+    async softDelete(householdId, id) {
+      const result = await db.recurringBill.updateMany({
+        where: { id, householdId, deletedAt: null },
+        data: { deletedAt: new Date() },
+      });
+      return result.count > 0;
+    },
+    async findActivePayment(billId, periodStart) {
+      return db.recurringBillPayment.findFirst({
+        where: { billId, periodStart, undoneAt: null },
+        orderBy: { paidAt: "desc" },
+      });
+    },
+    async listActivePaymentsForPeriod(householdId, periodStart) {
+      return db.recurringBillPayment.findMany({
+        where: { householdId, periodStart, undoneAt: null },
+      });
+    },
+    async findActivePaymentByTransaction(householdId, transactionId) {
+      return db.recurringBillPayment.findFirst({
+        where: { householdId, transactionId, undoneAt: null },
+      });
+    },
+    async createPayment(data) {
+      return db.recurringBillPayment.create({ data });
+    },
+    async markPaymentUndone(householdId, id) {
+      const result = await db.recurringBillPayment.updateMany({
+        where: { id, householdId, undoneAt: null },
+        data: { undoneAt: new Date() },
+      });
+      return result.count > 0;
+    },
+  };
+}
+
 /* ── Bundle for the ledger services (T-006) ────────────────────────── */
 
 /** The repositories a ledger mutation needs, wired to one client/transaction. */
@@ -1355,6 +1581,8 @@ export interface LedgerRepositories {
   ocrJob: OcrJobRepository;
   imports: ImportRepository;
   idempotency: IdempotencyRepository;
+  quickTemplate: QuickTemplateRepository;
+  recurringBill: RecurringBillRepository;
 }
 
 export function createLedgerRepositories(db: Db): LedgerRepositories {
@@ -1366,6 +1594,8 @@ export function createLedgerRepositories(db: Db): LedgerRepositories {
     ocrJob: createOcrJobRepository(db),
     imports: createImportRepository(db),
     idempotency: createIdempotencyRepository(db),
+    quickTemplate: createQuickTemplateRepository(db),
+    recurringBill: createRecurringBillRepository(db),
   };
 }
 

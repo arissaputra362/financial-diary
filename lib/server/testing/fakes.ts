@@ -26,7 +26,12 @@ import type {
   LedgerRepositories,
   OcrJobRecord,
   PlanningRepositories,
+  QuickTemplateRecord,
+  QuickTemplateRepository,
   ReceiptRepository,
+  RecurringBillPaymentRecord,
+  RecurringBillRecord,
+  RecurringBillRepository,
   TransactionRecord,
   TransactionRepository,
   WalletActor,
@@ -75,6 +80,9 @@ export type FakeStore = {
   jobs: OcrJobRecord[];
   importBatches: ImportBatchRecord[];
   importRows: ImportDraftRowRecord[];
+  quickTemplates: QuickTemplateRecord[];
+  recurringBills: RecurringBillRecord[];
+  recurringBillPayments: RecurringBillPaymentRecord[];
   idempotency: Map<string, FakeIdempotencyRow>;
   order: string[];
 };
@@ -92,6 +100,9 @@ export function createFakeStore(): FakeStore {
     jobs: [],
     importBatches: [],
     importRows: [],
+    quickTemplates: [],
+    recurringBills: [],
+    recurringBillPayments: [],
     idempotency: new Map(),
     order: [],
   };
@@ -258,10 +269,13 @@ function transactionApis(store: FakeStore): TransactionRepository {
           row.occurredAt.getTime() >= range.from.getTime() &&
           row.occurredAt.getTime() <= range.to.getTime()
         ) {
-          if (scope?.walletScope) {
+          if (scope?.walletScope || scope?.walletOwnerUserId) {
             const wallet = store.wallets.find((item) => item.id === row.walletId);
-            if (!wallet || wallet.scope !== scope.walletScope) continue;
+            if (!wallet) continue;
+            if (scope.walletScope && wallet.scope !== scope.walletScope) continue;
+            if (scope.walletOwnerUserId && wallet.createdByUserId !== scope.walletOwnerUserId) continue;
           }
+          if (scope?.excludeTransactionIds?.includes(row.id)) continue;
           total += row.amountMinor;
         }
       }
@@ -817,6 +831,159 @@ function importApis(store: FakeStore): ImportRepository {
   };
 }
 
+function quickTemplateApis(store: FakeStore): QuickTemplateRepository {
+  const numberize = (row: QuickTemplateRecord): QuickTemplateRecord => ({ ...row, amountMinor: Number(row.amountMinor) });
+  return {
+    async listActive(householdId, userId) {
+      return store.quickTemplates
+        .filter((row) => row.householdId === householdId && row.userId === userId && row.deletedAt === null)
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.getTime() - b.createdAt.getTime())
+        .map(numberize);
+    },
+    async findActive(householdId, userId, id) {
+      const row = store.quickTemplates.find(
+        (item) => item.id === id && item.householdId === householdId && item.userId === userId && item.deletedAt === null,
+      );
+      return row ? numberize(row) : null;
+    },
+    async countActive(householdId, userId) {
+      return store.quickTemplates.filter(
+        (row) => row.householdId === householdId && row.userId === userId && row.deletedAt === null,
+      ).length;
+    },
+    async create(data) {
+      const now = new Date();
+      const row: QuickTemplateRecord = {
+        id: randomUUID(),
+        note: data.note ?? null,
+        sortOrder: data.sortOrder ?? 0,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        ...data,
+      };
+      store.quickTemplates.push(row);
+      return numberize(row);
+    },
+    async update(householdId, userId, id, patch) {
+      const row = store.quickTemplates.find(
+        (item) => item.id === id && item.householdId === householdId && item.userId === userId && item.deletedAt === null,
+      );
+      if (!row) return null;
+      Object.assign(row, patch, { updatedAt: new Date() });
+      return numberize(row);
+    },
+    async softDelete(householdId, userId, id) {
+      const row = store.quickTemplates.find(
+        (item) => item.id === id && item.householdId === householdId && item.userId === userId && item.deletedAt === null,
+      );
+      if (!row) return false;
+      row.deletedAt = new Date();
+      return true;
+    },
+  };
+}
+
+function recurringBillApis(store: FakeStore): RecurringBillRepository {
+  const numberize = (row: RecurringBillRecord): RecurringBillRecord => ({ ...row, amountMinor: Number(row.amountMinor) });
+  return {
+    async listActiveForHousehold(householdId) {
+      return store.recurringBills
+        .filter((row) => row.householdId === householdId && row.deletedAt === null && row.isActive)
+        .sort((a, b) => a.dueDay - b.dueDay || a.createdAt.getTime() - b.createdAt.getTime())
+        .map(numberize);
+    },
+    async findById(householdId, id) {
+      const row = store.recurringBills.find(
+        (item) => item.id === id && item.householdId === householdId && item.deletedAt === null,
+      );
+      return row ? numberize(row) : null;
+    },
+    async create(data) {
+      const now = new Date();
+      const row: RecurringBillRecord = {
+        id: randomUUID(),
+        note: data.note ?? null,
+        isActive: data.isActive ?? true,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        ...data,
+      };
+      store.recurringBills.push(row);
+      return numberize(row);
+    },
+    async update(householdId, id, patch) {
+      const row = store.recurringBills.find(
+        (item) => item.id === id && item.householdId === householdId && item.deletedAt === null,
+      );
+      if (!row) return null;
+      Object.assign(row, patch, { updatedAt: new Date() });
+      return numberize(row);
+    },
+    async softDelete(householdId, id) {
+      const row = store.recurringBills.find(
+        (item) => item.id === id && item.householdId === householdId && item.deletedAt === null,
+      );
+      if (!row) return false;
+      row.deletedAt = new Date();
+      return true;
+    },
+    async findActivePayment(billId, periodStart) {
+      return (
+        store.recurringBillPayments.find(
+          (row) =>
+            row.billId === billId &&
+            row.periodStart.getTime() === periodStart.getTime() &&
+            row.undoneAt === null,
+        ) ?? null
+      );
+    },
+    async listActivePaymentsForPeriod(householdId, periodStart) {
+      return store.recurringBillPayments.filter(
+        (row) =>
+          row.householdId === householdId &&
+          row.periodStart.getTime() === periodStart.getTime() &&
+          row.undoneAt === null,
+      );
+    },
+    async findActivePaymentByTransaction(householdId, transactionId) {
+      return (
+        store.recurringBillPayments.find(
+          (row) => row.householdId === householdId && row.transactionId === transactionId && row.undoneAt === null,
+        ) ?? null
+      );
+    },
+    async createPayment(data) {
+      const duplicate = store.recurringBillPayments.find(
+        (row) =>
+          row.billId === data.billId &&
+          row.periodStart.getTime() === data.periodStart.getTime() &&
+          row.undoneAt === null,
+      );
+      if (duplicate) {
+        throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+      }
+      const row: RecurringBillPaymentRecord = {
+        id: randomUUID(),
+        paidAt: new Date(),
+        undoneAt: null,
+        ...data,
+      };
+      store.recurringBillPayments.push(row);
+      return row;
+    },
+    async markPaymentUndone(householdId, id) {
+      const row = store.recurringBillPayments.find(
+        (item) => item.id === id && item.householdId === householdId && item.undoneAt === null,
+      );
+      if (!row) return false;
+      row.undoneAt = new Date();
+      return true;
+    },
+  };
+}
+
 export function createFakeLedger(store: FakeStore = createFakeStore()): {
   repos: LedgerRepositories;
   transaction: LedgerTransaction;
@@ -830,6 +997,8 @@ export function createFakeLedger(store: FakeStore = createFakeStore()): {
     ocrJob: ocrJobApis(store),
     imports: importApis(store),
     idempotency: idempotencyApis(store),
+    quickTemplate: quickTemplateApis(store),
+    recurringBill: recurringBillApis(store),
   };
   /* Pass-through runner: a real DB transaction commits/rolls back together. */
   const transaction: LedgerTransaction = (fn) => fn(repos);

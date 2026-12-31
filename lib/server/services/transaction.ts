@@ -528,16 +528,20 @@ export class TransactionService {
     if (!row) throw notFound("Transaksi tidak ditemukan.");
 
     if (!row.transferGroupId) {
-      const result = await this.repos.transaction.softDelete(actor, id, userId);
-      const updated = await this.repos.transaction.findById(actor, id);
-      return {
-        status: 200,
-        body: {
-          id: row.id,
-          deletedAt: updated?.deletedAt ? updated.deletedAt.toISOString() : null,
-          alreadyDeleted: result.alreadyDeleted,
-        },
-      };
+      return this.transaction(async (repos) => {
+        const result = await repos.transaction.softDelete(actor, id, userId);
+        const payment = await repos.recurringBill.findActivePaymentByTransaction(actor.householdId, id);
+        if (payment) await repos.recurringBill.markPaymentUndone(actor.householdId, payment.id);
+        const updated = await repos.transaction.findById(actor, id);
+        return {
+          status: 200,
+          body: {
+            id: row.id,
+            deletedAt: updated?.deletedAt ? updated.deletedAt.toISOString() : null,
+            alreadyDeleted: result.alreadyDeleted,
+          },
+        };
+      });
     }
 
     const legs = await this.repos.transaction.findGroupLegs(actor.householdId, row.transferGroupId);

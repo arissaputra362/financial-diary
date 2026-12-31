@@ -14,6 +14,7 @@ import { roundMoneyValue } from "@/lib/money-input";
 import type { GoalRepository, TransactionRepository, WalletActor, WalletRepository } from "../repositories/ledger";
 import type { DashboardDTO, GoalSummaryDTO, SpendingDayDTO, WalletCardDTO } from "@/types/api";
 import { BudgetService } from "./budget";
+import type { RecurringBillService } from "./bills";
 import { PeriodService } from "./period";
 import { decorateTransactionRows } from "./transaction";
 
@@ -32,6 +33,7 @@ export class DashboardService {
     private readonly goals: GoalRepository,
     private readonly budget: BudgetService,
     private readonly periods: PeriodService = new PeriodService(),
+    private readonly bills?: RecurringBillService,
   ) {}
 
   async get(actor: WalletActor, options: DashboardOptions = {}): Promise<DashboardDTO> {
@@ -55,6 +57,7 @@ export class DashboardService {
       goalRows,
       activity,
       lastActivityAt,
+      upcomingBills,
     ] = await Promise.all([
       timed("wallets", this.repos.wallet.list(actor, "all")),
       timed("balances", this.repos.wallet.balances(actor.householdId)),
@@ -83,6 +86,7 @@ export class DashboardService {
       timed("goals", this.goals.listActive(actor.householdId)),
       timed("activity", this.repos.transaction.listActive(actor, { limit: RECENT_ACTIVITY_LIMIT })),
       timed("lastActivity", this.repos.transaction.lastActiveTransactionAt(actor)),
+      timed("upcomingBills", this.bills ? this.bills.listUpcoming(actor, now) : Promise.resolve([])),
     ]);
 
     const balanceMap = new Map(balances.map((row) => [row.walletId, row.balanceMinor]));
@@ -158,6 +162,7 @@ export class DashboardService {
       goals: goalRows.map(toGoalSummaryDTO),
       recentActivity,
       daysSinceLastTransaction,
+      upcomingBills,
     };
   }
 }

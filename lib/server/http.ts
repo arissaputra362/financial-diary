@@ -73,6 +73,18 @@ import {
   type ActivityWalletSummaryQuery,
   type MonthlyReportQuery,
 } from "./contracts/reports";
+import {
+  billsQuerySchema,
+  createQuickTemplateSchema,
+  createRecurringBillSchema,
+  updateQuickTemplateSchema,
+  updateRecurringBillSchema,
+  type BillsQuery,
+  type CreateQuickTemplateInput,
+  type CreateRecurringBillInput,
+  type UpdateQuickTemplateInput,
+  type UpdateRecurringBillInput,
+} from "./contracts/retention";
 import { AppError, badRequest, emptySelection, unprocessable, unprocessableCode } from "./errors";
 
 export async function parseJson(request: Request): Promise<unknown> {
@@ -476,5 +488,37 @@ export function parseConfirmImportBatch(input: unknown): ConfirmImportBatchInput
     if (empty) throw emptySelection();
     throw validationError(result.error);
   }
+  return result.data;
+}
+
+/* ── Retention Phase 1: Catat 1-ketuk & Tagihan Rutin ──────────────── */
+
+export function parseCreateQuickTemplate(input: unknown): CreateQuickTemplateInput {
+  const result = createQuickTemplateSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseUpdateQuickTemplate(input: unknown): UpdateQuickTemplateInput {
+  const result = updateQuickTemplateSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseCreateRecurringBill(input: unknown): CreateRecurringBillInput {
+  const result = createRecurringBillSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseUpdateRecurringBill(input: unknown): UpdateRecurringBillInput {
+  const result = updateRecurringBillSchema.safeParse(input);
+  if (!result.success) throw validationError(result.error);
+  return result.data;
+}
+
+export function parseBillsQuery(searchParams: URLSearchParams): BillsQuery {
+  const result = billsQuerySchema.safeParse(Object.fromEntries(searchParams.entries()));
+  if (!result.success) throw validationError(result.error);
   return result.data;
 }

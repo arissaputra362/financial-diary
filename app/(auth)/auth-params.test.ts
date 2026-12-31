@@ -7,7 +7,7 @@ describe("readRedirect", () => {
     expect(readRedirect("/transactions?month=2026-10")).toBe("/transactions?month=2026-10");
   });
 
-  it("falls back to /transactions for off-site or malformed values", () => {
+  it("falls back to /home for off-site or malformed values", () => {
     for (const value of [
       "https://evil.example",
       "//evil.example",
@@ -16,7 +16,7 @@ describe("readRedirect", () => {
       undefined,
       ["/home", "/budget"],
     ]) {
-      expect(readRedirect(value)).toBe("/transactions");
+      expect(readRedirect(value)).toBe("/home");
     }
   });
 });

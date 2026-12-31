@@ -1549,7 +1549,17 @@ export function ActivityView({
       )}
       </div>
 
-      <AddTransactionSheet open={sheetOpen} initialMode={initialScan ? "scan" : "manual"} initialType={initialTransactionType} onClose={handleSheetClose} onCreated={handleCreated} />
+      <AddTransactionSheet
+        open={sheetOpen}
+        initialMode={initialScan ? "scan" : "manual"}
+        initialType={initialTransactionType}
+        onClose={handleSheetClose}
+        onCreated={handleCreated}
+        onReverted={() => {
+          reload();
+          showNotice("Transaksi dibatalkan.");
+        }}
+      />
 
       <StatementImportSheet
         open={importSheetOpen}

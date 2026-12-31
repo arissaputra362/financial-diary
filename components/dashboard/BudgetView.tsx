@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, RefreshCw, Wallet } from "lucide-react";
+import { Calculator, CalendarClock, RefreshCw, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { apiRequest } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,9 @@ import { MoneyInput } from "@/components/ui/MoneyInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { GoalsSummaryCard } from "@/components/goals/GoalsSummaryCard";
+import { DailyGuidanceSheet } from "./DailyGuidanceSheet";
+import { RecurringBillsSection } from "./RecurringBillsSection";
+import { dailyGuidanceStatusMeta } from "./dailyGuidance";
 import { formatDateLabel, formatDateRangeLabel } from "@/lib/dates";
 import { formatIDR } from "@/lib/format";
 import { isValidMoneyAmount } from "@/lib/money-input";
@@ -152,6 +155,7 @@ export function BudgetView({
   const [undoAvailable, setUndoAvailable] = useState(false);
   const [undoScope, setUndoScope] = useState<BudgetScope | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [dailySheetOpen, setDailySheetOpen] = useState(false);
 
   useEffect(() => {
     if (!undoAvailable) return;
@@ -385,6 +389,19 @@ export function BudgetView({
     }
   };
 
+  const refreshBudgetsSilently = async () => {
+    try {
+      const [sharedResponse, personalResponse] = await Promise.all([
+        apiRequest<MonthlyBudgetDTO>("/api/budget?scope=shared"),
+        apiRequest<MonthlyBudgetDTO>("/api/budget?scope=personal"),
+      ]);
+      if (!sharedResponse.ok || !sharedResponse.data || !personalResponse.ok || !personalResponse.data) return;
+      setBudgets({ SHARED: sharedResponse.data, PERSONAL: personalResponse.data });
+    } catch {
+      /* Silent refresh keeps the page usable; the next manual reload retries. */
+    }
+  };
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
@@ -443,9 +460,23 @@ export function BudgetView({
               }}
               undoAvailable={undoAvailable}
               onUndo={() => void handleUndoDelete()}
+              onOpenDailyGuidance={() => setDailySheetOpen(true)}
             />
           ) : null}
+          <RecurringBillsSection
+            key={scope}
+            scope={scope === "SHARED" ? "SHARED" : "PERSONAL"}
+            canManage={scope === "PERSONAL" || isOwner}
+            onChanged={() => void refreshBudgetsSilently()}
+          />
           <GoalsSummaryCard />
+          {activeBudget ? (
+            <DailyGuidanceSheet
+              open={dailySheetOpen}
+              onClose={() => setDailySheetOpen(false)}
+              guidance={activeBudget.dailyGuidance}
+            />
+          ) : null}
           <ConfirmActionDialog
             open={deleteOpen}
             title="Hapus budget periode ini?"
@@ -480,6 +511,7 @@ interface BudgetContentProps {
   onDelete: () => void;
   undoAvailable: boolean;
   onUndo: () => void;
+  onOpenDailyGuidance: () => void;
 }
 
 function BudgetContent({
@@ -500,6 +532,7 @@ function BudgetContent({
   onDelete,
   undoAvailable,
   onUndo,
+  onOpenDailyGuidance,
 }: BudgetContentProps) {
   const isPersonal = scope === "PERSONAL";
   const spentPercent =
@@ -522,6 +555,14 @@ function BudgetContent({
     : nearLimit
       ? { label: "Mendekati batas", tone: "bg-warning-bg text-warning", ring: "#8a5a00" }
       : { label: "Sesuai rencana", tone: "bg-mint text-green", ring: "#16764f" };
+  const daily = budget.dailyGuidance;
+  const dailyRemainingMinor = daily.todayRemainingMinor ?? 0;
+  const dailyMainText =
+    daily.status === "over_monthly"
+      ? formatIDR(0)
+      : daily.status === "over_daily"
+        ? `Lewat ${formatIDR(Math.abs(dailyRemainingMinor))}`
+        : formatIDR(dailyRemainingMinor);
 
   return (
     <>
@@ -597,6 +638,33 @@ function BudgetContent({
                   ? "Dihitung dari dompet pribadimu."
                   : "Dihitung dari dompet keluarga saja."}
               </p>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-black/20 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-white/85">Batas belanja hari ini</p>
+                  <p className="mt-1 text-2xl font-extrabold leading-tight tabular-nums text-white">
+                    {dailyMainText}
+                  </p>
+                  <p className="mt-1 text-xs text-white/85">
+                    {dailyGuidanceStatusMeta(daily.status).label}
+                    {" · "}Sisa {daily.remainingDays} hari
+                    {daily.reservedBillsMinor > 0
+                      ? ` · Tagihan disisihkan ${formatIDR(daily.reservedBillsMinor)}`
+                      : ""}
+                    {daily.status === "over_daily" && daily.tomorrowEstimateMinor !== null
+                      ? ` · Besok otomatis jadi ${formatIDR(daily.tomorrowEstimateMinor)}`
+                      : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenDailyGuidance}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-sm font-semibold text-white hover:bg-white/20"
+                >
+                  <Calculator className="h-4 w-4" aria-hidden="true" />
+                  Cara hitung
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -617,6 +685,20 @@ function BudgetContent({
                   ? "Dihitung dari dompet pribadimu."
                   : "Dihitung dari dompet keluarga saja."}
               </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-black/20 p-4">
+                <div>
+                  <p className="text-xs font-semibold text-white/85">Batas belanja hari ini</p>
+                  <p className="mt-1 text-2xl font-extrabold leading-tight text-white">Belum diatur</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenDailyGuidance}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3.5 text-sm font-semibold text-white hover:bg-white/20"
+                >
+                  <Calculator className="h-4 w-4" aria-hidden="true" />
+                  Cara hitung
+                </button>
+              </div>
             </>
           )}
         </section>

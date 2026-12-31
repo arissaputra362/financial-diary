@@ -13,6 +13,9 @@ import type { DashboardDTO } from "@/types/api";
 import { BalanceHero } from "./BalanceHero";
 import { FinnyTipCard } from "./FinnyTipCard";
 import { MonthlySummaryCard } from "./MonthlySummaryCard";
+import { UpcomingBillsCard } from "./UpcomingBillsCard";
+import { UndoToast } from "@/components/transactions/UndoToast";
+import type { UpcomingBillDTO } from "@/types/api";
 import { RecentActivityCard } from "./RecentActivityCard";
 import { AvatarPreview } from "@/components/profile/AvatarPreview";
 
@@ -60,11 +63,29 @@ function buildFinnyWhispers(data: DashboardDTO): string[] {
     .slice(-7)
     .reduce((sum, day) => sum + day.amountMinor, 0);
 
+  const daily = data.monthlyBudget.dailyGuidance;
+  const dailyRemaining = daily.isSet ? daily.todayRemainingMinor ?? 0 : null;
+  const personalDaily = data.personalMonthlyBudget.dailyGuidance;
+  const personalRemaining = personalDaily.isSet ? personalDaily.todayRemainingMinor ?? 0 : null;
+  if (!isSet && personalDaily.isSet && personalRemaining !== null) {
+    return [
+      `Sisa aman pribadi hari ini ${formatIDR(personalRemaining)}`,
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+      "Ketuk + untuk mencatat transaksi",
+    ];
+  }
   if (!isSet) {
     return [
       "Atur budget agar progres terpantau",
       `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
       "Ketuk + untuk mencatat transaksi",
+    ];
+  }
+  if (dailyRemaining !== null && dailyRemaining < 0) {
+    return [
+      `Batas belanja hari ini lewat ${formatIDR(Math.abs(dailyRemaining))}`,
+      `Budget bersama lewat ${formatIDR(Math.max(0, -remaining))}`,
+      "Besok batasnya menyesuaikan sisa budget",
     ];
   }
   if (remaining < 0) {
@@ -74,15 +95,24 @@ function buildFinnyWhispers(data: DashboardDTO): string[] {
       "Cek detail di halaman Budget",
     ];
   }
+  if (dailyRemaining !== null && dailyRemaining <= (daily.dailyStartLimitMinor ?? 0) * 0.15) {
+    return [
+      `Sisa aman hari ini ${formatIDR(dailyRemaining)}`,
+      "Hampir mencapai batas harian",
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+    ];
+  }
   if (percent >= 80) {
     return [
       "Budget bersama hampir habis",
-      `Sisa budget bersama ${formatIDR(remaining)}`,
+      `Sisa aman hari ini ${formatIDR(dailyRemaining ?? remaining)}`,
       `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
     ];
   }
   return [
-    "Budget bersama masih aman",
+    dailyRemaining !== null
+      ? `Sisa aman hari ini ${formatIDR(dailyRemaining)}`
+      : "Budget bersama masih aman",
     `Sisa budget bersama ${formatIDR(remaining)}`,
     `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
   ];
@@ -105,6 +135,7 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
   const [poseIndex, setPoseIndex] = useState(0);
   const [whisper, setWhisper] = useState<string | null>(null);
   const [lookOffset, setLookOffset] = useState({ x: 0, y: 0 });
+  const [undoBill, setUndoBill] = useState<UpcomingBillDTO | null>(null);
   const whisperTimerRef = useRef<number | null>(null);
   /* Defer wall-clock greeting/date past static SSR prerender to avoid hydration mismatch #418. */
   const mounted = useSyncExternalStore(
@@ -205,6 +236,18 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
       active = false;
     };
   }, [initialData, reloadToken, router]);
+
+  const handleUndoBill = useCallback(async () => {
+    if (!undoBill) return;
+    const target = undoBill;
+    setUndoBill(null);
+    try {
+      const response = await apiRequest(`/api/bills/${target.id}/undo-pay`, { method: "POST" });
+      if (response.ok) setReloadToken((token) => token + 1);
+    } catch {
+      /* The bill stays paid; the user can undo it again from /budget. */
+    }
+  }, [undoBill]);
 
   const retry = useCallback(() => {
     setLoading(true);
@@ -336,16 +379,34 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
                 <QuickAction href="/transactions?import=1" label="Impor mutasi" icon={Upload} />
               </div>
             </section>
+
+            {data.upcomingBills.length > 0 ? (
+              <UpcomingBillsCard
+                bills={data.upcomingBills}
+                onPaid={(bill) => {
+                  setData((current) =>
+                    current
+                      ? {
+                          ...current,
+                          upcomingBills: current.upcomingBills.filter((item) => item.id !== bill.id),
+                        }
+                      : current,
+                  );
+                  setUndoBill(bill);
+                }}
+                onChanged={() => setReloadToken((token) => token + 1)}
+              />
+            ) : null}
           </div>
 
-          <div className="order-3 lg:order-2 lg:col-span-4 lg:self-stretch">
+          <div className="order-2 lg:col-span-4 lg:self-stretch">
             <FinnyTipCard
               sharedBudget={data.monthlyBudget}
               personalBudget={data.personalMonthlyBudget}
             />
           </div>
 
-          <div className="order-2 lg:order-3 lg:col-span-7">
+          <div className="order-3 lg:col-span-7">
             <MonthlySummaryCard
               month={month}
               spending={data.spending}
@@ -359,6 +420,16 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
             <RecentActivityCard initialRows={data.recentActivity} />
           </div>
         </div>
+      ) : null}
+
+      {undoBill ? (
+        <UndoToast
+          message={`${undoBill.name} ditandai lunas`}
+          undoLabel="Batalkan"
+          onUndo={() => void handleUndoBill()}
+          onExpire={() => setUndoBill(null)}
+          onDismiss={() => setUndoBill(null)}
+        />
       ) : null}
     </div>
   );
@@ -407,7 +478,8 @@ function isDashboardPayload(value: DashboardDTO | null): value is DashboardDTO {
       Array.isArray(value.spending?.byDay) &&
       Array.isArray(value.personalSpending?.byDay) &&
       Array.isArray(value.goals) &&
-      Array.isArray(value.recentActivity),
+      Array.isArray(value.recentActivity) &&
+      Array.isArray(value.upcomingBills),
   );
 }
 
