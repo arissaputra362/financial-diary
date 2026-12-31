@@ -26,6 +26,18 @@ function trackConsoleErrors(page: Page, ignorePatterns: RegExp[] = []): string[]
   return errors;
 }
 
+// Last-used wallet auto-selection can swap the picker button mid-click, so a miss means a wallet is already chosen.
+async function chooseWalletIfNeeded(page: Page, dialog: Locator) {
+  const picker = dialog.getByRole("button", { name: /Pilih dompet/i });
+  try {
+    await picker.click({ timeout: 3000 });
+    await page.getByRole("dialog", { name: "Pilih dompet" }).getByRole("option").first().click();
+  } catch {
+    // Picker was replaced by an auto-selected wallet; continue.
+  }
+  await expect(picker).toHaveCount(0);
+}
+
 test.describe("Financial Diary — Full Regression", () => {
   test.beforeEach(() => {
     // Multi-step flows against remote Neon PostgreSQL need headroom under parallel load.
@@ -69,10 +81,10 @@ test.describe("Financial Diary — Full Regression", () => {
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
     await expect(page.getByText(/Email atau kata sandi salah/i)).toBeVisible();
 
-    // Happy: valid login succeeds.
+    // Happy: valid login succeeds and lands on Beranda (/home).
     await page.getByRole("textbox", { name: /Kata sandi/i }).fill("password123");
     await page.getByRole("button", { name: "Masuk", exact: true }).click();
-    await expect(page).toHaveURL(/\/transactions/);
+    await expect(page).toHaveURL(/\/home/);
 
     expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
   });
@@ -87,7 +99,7 @@ test.describe("Financial Diary — Full Regression", () => {
     });
 
     await page.goto("/home");
-    await expect(page.getByRole("heading", { name: /Status budget/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Batas belanja hari ini/i })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sapa Finny" }).first()).toBeVisible();
 
     // Interactive Finny tap does not throw errors.
@@ -169,7 +181,7 @@ test.describe("Financial Diary — Full Regression", () => {
     await page.getByRole("button", { name: "Lihat dompet arsip" }).click();
     const archiveDialog = page.getByRole("dialog", { name: "Kelola dompet" });
     await archiveDialog.getByRole("button", { name: "Pulihkan" }).first().click();
-    await archiveDialog.getByRole("button", { name: "Tutup" }).click();
+    await expect(archiveDialog).toBeHidden();
     await expect(page.getByRole("region", { name: "Daftar wallet" })).toContainText("BCA Regression");
 
     expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
@@ -201,11 +213,7 @@ test.describe("Financial Diary — Full Regression", () => {
     await expect(addDialog.getByText(/Jumlah harus lebih dari 0/i)).toBeVisible();
 
     // Ensure a wallet is selected (first wallet in picker if not preselected).
-    const walletBtn = addDialog.getByRole("button", { name: /Pilih dompet/i });
-    if (await walletBtn.isVisible().catch(() => false)) {
-      await walletBtn.click();
-      await page.getByRole("dialog", { name: "Pilih dompet" }).getByRole("option").first().click();
-    }
+    await chooseWalletIfNeeded(page, addDialog);
 
     // Add expense.
     await addDialog.getByLabel("Jumlah").fill("150000");
@@ -225,7 +233,11 @@ test.describe("Financial Diary — Full Regression", () => {
 
     await page.getByRole("tab", { name: "Trash" }).click();
     const restoreBtn = page.getByRole("button", { name: /Pulihkan transaksi Warung Regression/i });
+    const restored = page.waitForResponse(
+      (res) => res.url().includes("/restore") && res.request().method() === "POST" && res.status() === 200,
+    );
     await restoreBtn.click();
+    await restored;
     await expect(restoreBtn).toBeHidden();
     await page.getByRole("tab", { name: "Transaksi" }).click();
     await expect(page.getByText("Warung Regression")).toBeVisible();
@@ -238,11 +250,7 @@ test.describe("Financial Diary — Full Regression", () => {
     await walletsLoaded;
     const incomeDialog = page.getByRole("dialog", { name: "Tambah transaksi" });
     await incomeDialog.getByLabel("Jumlah").fill("500000");
-    const incomeWalletBtn = incomeDialog.getByRole("button", { name: /Pilih dompet/i });
-    if (await incomeWalletBtn.isVisible().catch(() => false)) {
-      await incomeWalletBtn.click();
-      await page.getByRole("dialog", { name: "Pilih dompet" }).getByRole("option").first().click();
-    }
+    await chooseWalletIfNeeded(page, incomeDialog);
     await incomeDialog.getByRole("button", { name: "Pendapatan" }).click();
     await incomeDialog.getByRole("button", { name: "Simpan transaksi" }).click();
     await expect(page.getByText("+Rp500.000")).toBeVisible();
@@ -274,12 +282,21 @@ test.describe("Financial Diary — Full Regression", () => {
     await page.getByRole("button", { name: "Laporan" }).click();
     await expect(page).toHaveURL(/view=ringkasan/);
     await expect(page.getByRole("region", { name: /Batas aman/i })).toBeVisible();
+    const backToList = page.waitForResponse(
+      (res) => res.url().includes("/api/transactions?") && res.request().method() === "GET" && res.status() === 200,
+    );
     await page.getByRole("button", { name: /Kembali ke transaksi/i }).click();
+    await backToList;
     await expect(page.getByText("Warung Regression")).toBeVisible();
 
-    // Search no-match shows Finny empty state.
-    await page.getByLabel("Cari transaksi").fill("tidakadayangcocok999");
-    await expect(page.getByRole("heading", { name: "Belum ada transaksi" })).toBeVisible();
+    // Search no-match shows Finny empty state; dev Fast Refresh can reset the box right after typing.
+    const search = page.getByLabel("Cari transaksi");
+    await expect(async () => {
+      if ((await search.inputValue()) !== "tidakadayangcocok999") {
+        await search.fill("tidakadayangcocok999");
+      }
+      await expect(page.getByRole("heading", { name: "Belum ada transaksi" })).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 15_000 });
 
     expect(errors, `console errors: ${errors.join("\n")}`).toEqual([]);
   });
