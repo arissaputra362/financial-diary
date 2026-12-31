@@ -399,14 +399,14 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
             ) : null}
           </div>
 
-          <div className="order-3 lg:order-2 lg:col-span-4 lg:self-stretch">
+          <div className="order-2 lg:col-span-4 lg:self-stretch">
             <FinnyTipCard
               sharedBudget={data.monthlyBudget}
               personalBudget={data.personalMonthlyBudget}
             />
           </div>
 
-          <div className="order-2 lg:order-3 lg:col-span-7">
+          <div className="order-3 lg:col-span-7">
             <MonthlySummaryCard
               month={month}
               spending={data.spending}
