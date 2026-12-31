@@ -117,6 +117,8 @@ export type TransactionDTO = {
   excludeFromBudget: boolean;
   /** Wallet the row belongs to; null on a redacted cross-scope generic row (A-39). */
   wallet: WalletRefDTO | null;
+  /** Counterpart wallet for a visible transfer leg; null otherwise. */
+  transferCounterpartWallet?: WalletRefDTO | null;
   deletedAt: string | null;
   createdAt: string;
 };

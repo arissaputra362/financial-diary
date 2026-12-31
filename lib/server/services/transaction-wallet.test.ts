@@ -180,15 +180,77 @@ describe("TransactionService wallet binding (AC-F6-4, AC-F6-5, AC-F6-6)", () => 
     /* The creator sees both legs with wallet refs. */
     const mine = await ctx.service.list(member, {});
     expect((mine.body as { rows: unknown[] }).rows).toHaveLength(2);
-    expect((mine.body as { rows: Array<{ wallet: unknown }> }).rows.every((row) => row.wallet !== null)).toBe(true);
+    const mineRows = (mine.body as { rows: Array<{ wallet: unknown; transferCounterpartWallet?: { id: string } | null }> }).rows;
+    expect(mineRows.every((row) => row.wallet !== null)).toBe(true);
+    expect(mineRows.every((row) => row.transferCounterpartWallet != null)).toBe(true);
 
     /* Another member sees only the SHARING leg, projected generically. */
     const theirs = await ctx.service.list(other, {});
-    const rows = (theirs.body as { rows: Array<{ wallet: unknown; transferGroupId: unknown; source: unknown; note: unknown }> }).rows;
+    const rows = (theirs.body as {
+      rows: Array<{
+        wallet: unknown;
+        transferGroupId: unknown;
+        source: unknown;
+        note: unknown;
+        transferCounterpartWallet?: unknown;
+      }>;
+    }).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0]?.wallet).toBeNull();
     expect(rows[0]?.transferGroupId).toBeNull();
     expect(rows[0]?.source).toBeNull();
+    expect(rows[0]?.transferCounterpartWallet).toBeNull();
+  });
+
+  it("rejects editing a cross-scope transfer even for OWNER (A-39/A-41)", async () => {
+    await ctx.service.createManual(member, {
+      type: "TRANSFER",
+      amountMinor: 50_000,
+      occurredAt: jakartaDateOnly(),
+      fromWalletId: W_PERSONAL,
+      toWalletId: W_SHARED,
+    });
+    const sharedLeg = ctx.store.transactions.find((row) => row.walletId === W_SHARED)!;
+    await expect(
+      ctx.service.update(owner, sharedLeg.id, {
+        type: "TRANSFER",
+        amountMinor: 60_000,
+        occurredAt: jakartaDateOnly(),
+        fromWalletId: W_SHARED,
+        toWalletId: W_PERSONAL,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403, code: "ACCESS_DENIED" });
+    await expect(
+      ctx.service.update(owner, sharedLeg.id, {
+        type: "MONEY_IN",
+        amountMinor: 60_000,
+        category: "income",
+        occurredAt: jakartaDateOnly(),
+        walletId: W_SHARED,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403, code: "ACCESS_DENIED" });
+  });
+
+  it("allows keeping an already archived wallet when editing a visible transfer", async () => {
+    await ctx.service.createManual(member, {
+      type: "TRANSFER",
+      amountMinor: 50_000,
+      occurredAt: jakartaDateOnly(),
+      fromWalletId: W_PERSONAL,
+      toWalletId: W_SHARED,
+    });
+    const outLeg = ctx.store.transactions.find((row) => row.walletId === W_PERSONAL)!;
+    ctx.store.wallets.find((wallet) => wallet.id === W_PERSONAL)!.archivedAt = new Date();
+
+    const updated = await ctx.service.update(member, outLeg.id, {
+      type: "TRANSFER",
+      amountMinor: 70_000,
+      occurredAt: jakartaDateOnly(),
+      fromWalletId: W_PERSONAL,
+      toWalletId: W_SHARED,
+    });
+    expect(updated.status).toBe(200);
+    expect(outLeg.amountMinor).toBe(70_000);
   });
 
   it("restricts cross-scope pair trash to the creator or Owner, atomically (A-41/C-20)", async () => {

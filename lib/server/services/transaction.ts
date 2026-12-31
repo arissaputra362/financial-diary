@@ -196,6 +196,36 @@ export class TransactionService {
     return wallet;
   }
 
+  /** Old wallets may stay archived when an edit keeps them; new wallets must be active and visible. */
+  private async resolveWalletForEdit(
+    repos: LedgerRepositories,
+    actor: TransactionActor,
+    walletId: string,
+    reusableWalletIds: string[],
+  ): Promise<WalletRecord> {
+    if (!reusableWalletIds.includes(walletId)) {
+      return this.resolveActiveWallet(repos, actor, walletId);
+    }
+    const wallet = await repos.wallet.findByIdAnyWallet(actor.householdId, walletId);
+    if (!wallet || !(wallet.scope === "SHARING" || wallet.createdByUserId === actor.userId)) {
+      throw notFound("Dompet tidak ditemukan.");
+    }
+    return wallet;
+  }
+
+  private async lockWallets(
+    repos: LedgerRepositories,
+    walletIds: string[],
+    allowedArchivedIds: string[],
+  ): Promise<void> {
+    const order = [...new Set(walletIds)].sort();
+    for (const walletId of order) {
+      const locked = await repos.wallet.lockWallet(walletId);
+      if (!locked) throw notFound("Dompet tidak ditemukan.");
+      if (locked.archivedAt && !allowedArchivedIds.includes(walletId)) throw walletUnavailable();
+    }
+  }
+
   private async persist(
     repos: LedgerRepositories,
     actor: TransactionActor,
@@ -306,47 +336,171 @@ export class TransactionService {
     if (isFutureDateOnly(input.occurredAt)) {
       throw unprocessable({ occurredAt: ["Tanggal tidak boleh di masa depan."] });
     }
-    const allowed = input.type === "MONEY_IN" ? MONEY_IN_CATEGORIES : CATEGORIES.filter((c) => c !== "income");
-    if (!(allowed as readonly string[]).includes(input.category)) {
-      throw unprocessable({ category: ["Pilih kategori yang sesuai."] });
+    if (input.type === "TRANSFER") {
+      if (!input.fromWalletId) throw unprocessable({ fromWalletId: ["Pilih dompet asal."] });
+      if (!input.toWalletId) throw unprocessable({ toWalletId: ["Pilih dompet tujuan."] });
+      if (input.fromWalletId === input.toWalletId) {
+        throw unprocessable({ toWalletId: ["Dompet asal dan tujuan harus berbeda."] });
+      }
+    } else {
+      const allowed =
+        input.type === "MONEY_IN" ? MONEY_IN_CATEGORIES : CATEGORIES.filter((c) => c !== "income");
+      if (input.category === undefined || !(allowed as readonly string[]).includes(input.category)) {
+        throw unprocessable({ category: ["Pilih kategori yang sesuai."] });
+      }
+      if (!input.walletId) throw unprocessable({ walletId: ["Pilih dompet."] });
     }
 
     return this.transaction(async (repos) => {
       const current = await repos.transaction.findById(actor, id);
       if (!current || current.deletedAt) throw notFound("Transaksi tidak ditemukan.");
-      if (current.transferGroupId) {
-        throw unprocessable({ type: ["Transfer belum bisa diedit."] });
+      if (current.source === "ADJUSTMENT") {
+        throw unprocessable({ type: ["Penyesuaian saldo tidak bisa diedit."] });
       }
 
-      const nextWallet =
-        input.walletId === current.walletId
-          ? await repos.wallet.findByIdAnyWallet(actor.householdId, current.walletId)
-          : await this.resolveActiveWallet(repos, actor, input.walletId);
-      if (!nextWallet) throw notFound("Dompet tidak ditemukan.");
+      const occurredAt = dateOnlyToNoonJakarta(input.occurredAt);
+      const merchant = input.merchant || null;
+      const note = input.note || null;
 
-      const walletIds = [...new Set([current.walletId, nextWallet.id])].sort();
-      for (const walletId of walletIds) {
-        const locked = await repos.wallet.lockWallet(walletId);
-        if (!locked) throw notFound("Dompet tidak ditemukan.");
-        if (walletId === nextWallet.id && walletId !== current.walletId && locked.archivedAt) {
-          throw walletUnavailable();
-        }
+      if (!current.transferGroupId && input.type !== "TRANSFER") {
+        const nextWallet = await this.resolveWalletForEdit(repos, actor, input.walletId!, [current.walletId]);
+        await this.lockWallets(repos, [current.walletId, nextWallet.id], [current.walletId]);
+        const updated = await repos.transaction.updateActive(actor, id, {
+          type: input.type,
+          amountMinor: input.amountMinor,
+          category: input.category ?? null,
+          merchant,
+          note,
+          occurredAt,
+          walletId: nextWallet.id,
+        });
+        if (!updated) throw notFound("Transaksi tidak ditemukan.");
+        const [transaction] = await decorateTransactionRows(repos, actor, [updated]);
+        return { status: 200, body: { transactions: transaction ? [transaction] : [] } };
       }
 
-      const updated = await repos.transaction.updateActive(actor, id, {
+      if (!current.transferGroupId && input.type === "TRANSFER") {
+        const fromWallet = await this.resolveWalletForEdit(repos, actor, input.fromWalletId!, [current.walletId]);
+        const toWallet = await this.resolveWalletForEdit(repos, actor, input.toWalletId!, [current.walletId]);
+        await this.lockWallets(
+          repos,
+          [current.walletId, fromWallet.id, toWallet.id],
+          [current.walletId],
+        );
+        const transferGroupId = randomUUID();
+        const keepAsIn = current.type === "MONEY_IN";
+        const updated = await repos.transaction.updateActive(actor, current.id, {
+          type: current.type,
+          amountMinor: input.amountMinor,
+          category: null,
+          merchant,
+          note,
+          occurredAt,
+          walletId: keepAsIn ? toWallet.id : fromWallet.id,
+          transferGroupId,
+        });
+        if (!updated) throw notFound("Transaksi tidak ditemukan.");
+        const counterpart = await repos.transaction.create({
+          householdId: actor.householdId,
+          createdByUserId: current.createdByUserId,
+          type: keepAsIn ? "MONEY_OUT" : "MONEY_IN",
+          amountMinor: input.amountMinor,
+          category: null,
+          merchant,
+          note,
+          occurredAt,
+          source: current.source,
+          transferGroupId,
+          walletId: keepAsIn ? fromWallet.id : toWallet.id,
+        });
+        const outRow = keepAsIn ? counterpart : updated;
+        const inRow = keepAsIn ? updated : counterpart;
+        const decorated = await decorateTransactionRows(repos, actor, [outRow, inRow]);
+        return { status: 200, body: { transactions: decorated } };
+      }
+
+      if (current.transferGroupId && input.type === "TRANSFER") {
+        const { outLeg, inLeg } = await this.loadTransferPair(repos, actor, current.transferGroupId);
+        await this.authorizeTransferEdit(repos, [outLeg, inLeg], actor);
+        const reusable = [outLeg.walletId, inLeg.walletId];
+        const fromWallet = await this.resolveWalletForEdit(repos, actor, input.fromWalletId!, reusable);
+        const toWallet = await this.resolveWalletForEdit(repos, actor, input.toWalletId!, reusable);
+        await this.lockWallets(
+          repos,
+          [outLeg.walletId, inLeg.walletId, fromWallet.id, toWallet.id],
+          reusable,
+        );
+        const outUpdated = await repos.transaction.updateActive(actor, outLeg.id, {
+          type: "MONEY_OUT",
+          amountMinor: input.amountMinor,
+          category: null,
+          merchant,
+          note,
+          occurredAt,
+          walletId: fromWallet.id,
+          transferGroupId: current.transferGroupId,
+        });
+        const inUpdated = await repos.transaction.updateActive(actor, inLeg.id, {
+          type: "MONEY_IN",
+          amountMinor: input.amountMinor,
+          category: null,
+          merchant,
+          note,
+          occurredAt,
+          walletId: toWallet.id,
+          transferGroupId: current.transferGroupId,
+        });
+        if (!outUpdated || !inUpdated) throw notFound("Transaksi tidak ditemukan.");
+        const decorated = await decorateTransactionRows(repos, actor, [outUpdated, inUpdated]);
+        return { status: 200, body: { transactions: decorated } };
+      }
+
+      if (input.type === "TRANSFER") throw notFound("Transaksi tidak ditemukan.");
+      const { outLeg, inLeg } = await this.loadTransferPair(repos, actor, current.transferGroupId!);
+      await this.authorizeTransferEdit(repos, [outLeg, inLeg], actor);
+      const reusable = [outLeg.walletId, inLeg.walletId];
+      const nextWallet = await this.resolveWalletForEdit(repos, actor, input.walletId!, reusable);
+      await this.lockWallets(
+        repos,
+        [outLeg.walletId, inLeg.walletId, nextWallet.id],
+        reusable,
+      );
+      const currentHasAttachment = Boolean(current.receiptId || current.importBatchId);
+      const otherLeg = [outLeg, inLeg].find((leg) => leg.id !== current.id) ?? current;
+      const otherHasAttachment = Boolean(otherLeg.receiptId || otherLeg.importBatchId);
+      const keepLeg = !currentHasAttachment && otherHasAttachment ? otherLeg : current;
+      const dropLeg = keepLeg.id === current.id ? otherLeg : current;
+      if (dropLeg.id !== keepLeg.id) {
+        await repos.transaction.removeTransferLeg(actor.householdId, dropLeg.id, actor.userId);
+      }
+      const updated = await repos.transaction.updateActive(actor, keepLeg.id, {
         type: input.type,
         amountMinor: input.amountMinor,
-        category: input.category,
-        merchant: input.merchant || null,
-        note: input.note || null,
-        occurredAt: dateOnlyToNoonJakarta(input.occurredAt),
+        category: input.category ?? null,
+        merchant,
+        note,
+        occurredAt,
         walletId: nextWallet.id,
+        transferGroupId: null,
       });
       if (!updated) throw notFound("Transaksi tidak ditemukan.");
-
       const [transaction] = await decorateTransactionRows(repos, actor, [updated]);
       return { status: 200, body: { transactions: transaction ? [transaction] : [] } };
     });
+  }
+
+  private async loadTransferPair(
+    repos: LedgerRepositories,
+    actor: TransactionActor,
+    transferGroupId: string,
+  ): Promise<{ outLeg: TransactionRecord; inLeg: TransactionRecord }> {
+    const legs = (await repos.transaction.findGroupLegs(actor.householdId, transferGroupId)).filter(
+      (leg) => leg.deletedAt === null,
+    );
+    const outLeg = legs.find((leg) => leg.type === "MONEY_OUT");
+    const inLeg = legs.find((leg) => leg.type === "MONEY_IN");
+    if (legs.length !== 2 || !outLeg || !inLeg) throw notFound("Transaksi tidak ditemukan.");
+    return { outLeg, inLeg };
   }
 
   async listTrash(actor: TransactionActor, cursor?: string | null, limit?: number): Promise<ServiceResult> {
@@ -426,6 +580,22 @@ export class TransactionService {
     };
   }
 
+  /** Edit requires both wallets visible to the actor; no OWNER bypass for another user's PERSONAL wallet. */
+  private async authorizeTransferEdit(
+    repos: LedgerRepositories,
+    legs: TransactionRecord[],
+    actor: TransactionActor,
+  ): Promise<void> {
+    const wallets = await Promise.all(
+      legs.map((leg) => repos.wallet.findByIdAnyWallet(actor.householdId, leg.walletId)),
+    );
+    const allowed = wallets.every(
+      (wallet) =>
+        wallet !== null && (wallet.scope === "SHARING" || wallet.createdByUserId === actor.userId),
+    );
+    if (!allowed) throw forbidden("ACCESS_DENIED", "Kamu tidak punya akses untuk mengubah transfer ini.");
+  }
+
   /**
    * A-41 authorization matrix for a transfer pair. The actor already sees at
    * least one leg (visibility), so this only decides mutate permission.
@@ -454,7 +624,11 @@ export class TransactionService {
 }
 
 /** Full DTO with the wallet reference for a row the actor may see (A-49). */
-export function toTransactionDTO(row: TransactionRecord, wallet: WalletRefDTO | null): TransactionDTO {
+export function toTransactionDTO(
+  row: TransactionRecord,
+  wallet: WalletRefDTO | null,
+  transferCounterpartWallet: WalletRefDTO | null = null,
+): TransactionDTO {
   return {
     id: row.id,
     type: row.type,
@@ -470,6 +644,7 @@ export function toTransactionDTO(row: TransactionRecord, wallet: WalletRefDTO | 
     adjustmentBatchId: row.adjustmentBatchId ?? null,
     excludeFromBudget: row.excludeFromBudget ?? false,
     wallet,
+    transferCounterpartWallet,
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -496,6 +671,7 @@ export function toGenericTransactionDTO(row: TransactionRecord): TransactionDTO 
     adjustmentBatchId: null,
     excludeFromBudget: false,
     wallet: null,
+    transferCounterpartWallet: null,
     deletedAt: row.deletedAt ? row.deletedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
@@ -514,12 +690,28 @@ export async function decorateTransactionRows(
     .map((row) => row.transferGroupId)
     .filter((id): id is string => id !== null);
   const redactedGroups = await repos.transaction.privateGroupIdsForActor(actor, groupIds);
+  const visibleGroupIds = [
+    ...new Set(groupIds.filter((groupId) => !redactedGroups.has(groupId))),
+  ];
+  const groupLegs = visibleGroupIds.length
+    ? await repos.transaction.findGroupLegsByGroupIds(actor.householdId, visibleGroupIds)
+    : [];
+  const counterpartWalletIds = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.transferGroupId || redactedGroups.has(row.transferGroupId)) continue;
+    const peers = groupLegs.filter(
+      (leg) => leg.transferGroupId === row.transferGroupId && leg.id !== row.id,
+    );
+    const peer = peers.find((leg) => leg.deletedAt === null) ?? peers[0];
+    if (peer) counterpartWalletIds.set(row.id, peer.walletId);
+  }
   const visibleWalletIds = [
-    ...new Set(
-      rows
+    ...new Set([
+      ...rows
         .filter((row) => !row.transferGroupId || !redactedGroups.has(row.transferGroupId))
         .map((row) => row.walletId),
-    ),
+      ...counterpartWalletIds.values(),
+    ]),
   ];
   const wallets = visibleWalletIds.length
     ? await repos.wallet.findManyByIdsAnyWallet(actor.householdId, visibleWalletIds)
@@ -530,6 +722,11 @@ export async function decorateTransactionRows(
     if (row.transferGroupId && redactedGroups.has(row.transferGroupId)) {
       return toGenericTransactionDTO(row);
     }
-    return toTransactionDTO(row, walletRefs.get(row.walletId) ?? null);
+    const counterpartId = counterpartWalletIds.get(row.id);
+    return toTransactionDTO(
+      row,
+      walletRefs.get(row.walletId) ?? null,
+      counterpartId ? walletRefs.get(counterpartId) ?? null : null,
+    );
   });
 }

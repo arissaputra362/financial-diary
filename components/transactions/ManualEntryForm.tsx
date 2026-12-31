@@ -22,7 +22,7 @@ import { formatIDR } from "@/lib/format";
 import { isValidMoneyAmount } from "@/lib/money-input";
 import { cn } from "@/lib/utils";
 import type { TransactionDTO, TransactionType, WalletDTO, WalletRefDTO } from "@/types/api";
-import { categoriesForType, CategoryIcon, CATEGORY_LABELS } from "./categories";
+import { categoriesForType, CategoryIcon, CATEGORY_LABELS, isTransferLeg } from "./categories";
 import { resolveFirstErrorFocusSelector } from "./manual-entry-focus";
 
 const INT32_MAX = 2_147_483_647;
@@ -49,7 +49,7 @@ export interface ManualEntryFormProps {
   onCreated?: (rows: TransactionDTO[]) => void;
   initialRow?: TransactionDTO;
   initialType?: TransactionType;
-  onUpdated?: (row: TransactionDTO) => void;
+  onUpdated?: (rows: TransactionDTO[]) => void;
   onCancel: () => void;
   onSwitchToScan?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -67,9 +67,27 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const formRef = useRef<HTMLFormElement>(null);
   const formErrorRef = useRef<HTMLParagraphElement>(null);
   const initialDate = initialRow ? toJakartaDateOnly(new Date(initialRow.occurredAt)) : todayJakarta();
+  const initialIsTransfer = initialRow ? isTransferLeg(initialRow) : false;
+  const initialTypeValue: TransactionType = initialRow
+    ? initialIsTransfer
+      ? "TRANSFER"
+      : initialRow.type
+    : initialType;
+  const initialFromWallet: WalletDTO | WalletRefDTO | null =
+    initialRow && initialIsTransfer
+      ? initialRow.type === "MONEY_OUT"
+        ? initialRow.wallet
+        : (initialRow.transferCounterpartWallet ?? null)
+      : null;
+  const initialToWallet: WalletDTO | WalletRefDTO | null =
+    initialRow && initialIsTransfer
+      ? initialRow.type === "MONEY_IN"
+        ? initialRow.wallet
+        : (initialRow.transferCounterpartWallet ?? null)
+      : null;
   const [lastUsedWalletId, setLastUsedWalletId] = useState<string | null>(null);
   const [lastUsedCategory, setLastUsedCategory] = useState<string | null>(null);
-  const [type, setType] = useState<TransactionType>(initialRow?.type ?? initialType);
+  const [type, setType] = useState<TransactionType>(initialTypeValue);
   const [amountDigits, setAmountDigits] = useState(initialRow ? String(initialRow.amountMinor) : "");
   const [category, setCategory] = useState<string | null>(initialRow?.category ?? null);
   const [dateChoice, setDateChoice] = useState<"today" | "yesterday" | "custom">(() =>
@@ -78,9 +96,11 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const [customDate, setCustomDate] = useState(initialDate);
   const [merchant, setMerchant] = useState(initialRow?.merchant ?? "");
   const [note, setNote] = useState(initialRow?.note ?? "");
-  const [wallet, setWallet] = useState<WalletDTO | WalletRefDTO | null>(initialRow?.wallet ?? null);
-  const [fromWallet, setFromWallet] = useState<WalletDTO | null>(null);
-  const [toWallet, setToWallet] = useState<WalletDTO | null>(null);
+  const [wallet, setWallet] = useState<WalletDTO | WalletRefDTO | null>(
+    initialRow && !initialIsTransfer ? initialRow.wallet : null,
+  );
+  const [fromWallet, setFromWallet] = useState<WalletDTO | WalletRefDTO | null>(initialFromWallet);
+  const [toWallet, setToWallet] = useState<WalletDTO | WalletRefDTO | null>(initialToWallet);
   const [pickerTarget, setPickerTarget] = useState<"wallet" | "from" | "to" | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
   /*
@@ -138,16 +158,21 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   }, [initialRowId, lastUsedWalletId, type]);
 
   const isDirty =
-    type !== (initialRow?.type ?? initialType) ||
+    type !== initialTypeValue ||
     amountDigits !== (initialRow ? String(initialRow.amountMinor) : "") ||
     category !== (initialRow?.category ?? null) ||
     merchant !== (initialRow?.merchant ?? "") ||
     note !== (initialRow?.note ?? "") ||
     dateChoice !== (initialDate === todayJakarta() ? "today" : initialDate === yesterdayJakarta() ? "yesterday" : "custom") ||
     customDate !== initialDate ||
-    (wallet?.id ?? null) !== (initialRow?.wallet?.id ?? lastUsedWalletId) ||
-    fromWallet !== null ||
-    toWallet !== null;
+    (wallet?.id ?? null) !==
+      (initialRow
+        ? initialIsTransfer
+          ? null
+          : (initialRow.wallet?.id ?? null)
+        : lastUsedWalletId) ||
+    (fromWallet?.id ?? null) !== (initialFromWallet?.id ?? null) ||
+    (toWallet?.id ?? null) !== (initialToWallet?.id ?? null);
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -183,6 +208,15 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   };
 
   const changeType = (next: TransactionType) => {
+    if (isEditing) {
+      if (type === "MONEY_OUT" && next === "TRANSFER" && !fromWallet && wallet) setFromWallet(wallet);
+      if (type === "MONEY_IN" && next === "TRANSFER" && !toWallet && wallet) setToWallet(wallet);
+      if (type === "TRANSFER" && next !== "TRANSFER" && !wallet) {
+        const preferred =
+          next === "MONEY_IN" ? (toWallet ?? fromWallet) : (fromWallet ?? toWallet);
+        if (preferred) setWallet(preferred);
+      }
+    }
     setType(next);
     if (!isEditing && next !== "TRANSFER") {
       setCategory((current) => {
@@ -280,8 +314,9 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
       }
       if (!response.ok) {
         const serverErrors = response.data?.error?.fieldErrors ?? {};
+        const firstFieldError = Object.values(serverErrors).flat()[0];
         setFieldErrors(serverErrors);
-        setFormError(response.data?.error?.message ?? "Transaksi belum tersimpan. Coba lagi.");
+        setFormError(firstFieldError ?? response.data?.error?.message ?? "Transaksi belum tersimpan. Coba lagi.");
         focusFirstError(serverErrors, true);
         return;
       }
@@ -289,16 +324,16 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         writeStoredValue(LAST_USED_WALLET_KEY, wallet.id);
         writeStoredValue(LAST_USED_CATEGORY_KEY, category);
       }
+      const savedRows = response.data?.transactions ?? [];
       if (initialRow) {
-        const updated = response.data?.transactions?.[0];
-        if (!updated) {
+        if (savedRows.length === 0) {
           setFormError("Perubahan belum dapat ditampilkan. Muat ulang transaksi.");
           focusFirstError({}, true);
           return;
         }
-        onUpdated?.(updated);
+        onUpdated?.(savedRows);
       } else {
-        onCreated?.(response.data?.transactions ?? []);
+        onCreated?.(savedRows);
       }
     } catch {
       setFormError("Transaksi belum tersimpan. Periksa koneksimu lalu coba lagi.");
@@ -318,18 +353,11 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
         <SegmentedControl
           label="Jenis transaksi"
           value={type}
-          options={
-            initialRow
-              ? ([
-                  { value: "MONEY_OUT", label: "Uang keluar (-)" },
-                  { value: "MONEY_IN", label: "Uang masuk (+)" },
-                ] as const)
-              : ([
-                  { value: "MONEY_OUT", label: "Uang keluar (-)" },
-                  { value: "MONEY_IN", label: "Uang masuk (+)" },
-                  { value: "TRANSFER", label: "Transfer" },
-                ] as const)
-          }
+          options={[
+            { value: "MONEY_OUT", label: "Uang keluar (-)" },
+            { value: "MONEY_IN", label: "Uang masuk (+)" },
+            { value: "TRANSFER", label: "Transfer" },
+          ]}
           onChange={changeType}
           size="sm"
           className="mt-2 w-full"

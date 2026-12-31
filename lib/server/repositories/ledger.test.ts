@@ -43,6 +43,13 @@ function makeDb() {
         return [];
       }),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(async () => ({ count: 1 })),
+    },
+    importDraftRow: {
+      findFirst: vi.fn(async () => null),
+    },
+    gmailSyncItem: {
+      findFirst: vi.fn(async () => null),
     },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({
@@ -278,6 +285,83 @@ describe("GoalRepository", () => {
     expect(captured.goalWhere).toMatchObject({
       householdId: HOUSEHOLD_A,
       deletedAt: { not: null },
+    });
+  });
+});
+describe("TransactionRepository transfer-leg helpers", () => {
+  it("hard-deletes an unused transfer leg scoped to the household", async () => {
+    const { db } = makeDb();
+    const deleteMany = db.transaction.deleteMany as ReturnType<typeof vi.fn>;
+    const updateMany = db.transaction.updateMany as ReturnType<typeof vi.fn>;
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: { id: "tx-leg", householdId: HOUSEHOLD_A },
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("pre-checks import and Gmail references before deleting", async () => {
+    const { db } = makeDb();
+    const referenceWhere = { OR: [{ transactionId: "tx-leg" }, { duplicateOfTransactionId: "tx-leg" }] };
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+    expect(db.importDraftRow.findFirst).toHaveBeenCalledWith({
+      where: referenceWhere,
+      select: { id: true },
+    });
+    expect(db.gmailSyncItem.findFirst).toHaveBeenCalledWith({
+      where: referenceWhere,
+      select: { id: true },
+    });
+  });
+
+  it("detaches + soft-deletes when an import draft row still references the leg", async () => {
+    const { db } = makeDb();
+    const deleteMany = db.transaction.deleteMany as ReturnType<typeof vi.fn>;
+    const updateMany = db.transaction.updateMany as ReturnType<typeof vi.fn>;
+    (db.importDraftRow.findFirst as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: "draft-1" });
+
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "tx-leg", householdId: HOUSEHOLD_A },
+      data: expect.objectContaining({
+        transferGroupId: null,
+        deletedByUserId: USER,
+        deletedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it("detaches + soft-deletes when a Gmail sync item still references the leg", async () => {
+    const { db } = makeDb();
+    const deleteMany = db.transaction.deleteMany as ReturnType<typeof vi.fn>;
+    const updateMany = db.transaction.updateMany as ReturnType<typeof vi.fn>;
+    (db.gmailSyncItem.findFirst as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: "gmail-1" });
+
+    await createTransactionRepository(db).removeTransferLeg(HOUSEHOLD_A, "tx-leg", USER);
+
+    expect(deleteMany).not.toHaveBeenCalled();
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "tx-leg", householdId: HOUSEHOLD_A },
+      data: expect.objectContaining({
+        transferGroupId: null,
+        deletedByUserId: USER,
+        deletedAt: expect.any(Date),
+      }),
+    });
+  });
+
+  it("batches leg lookup by group ids and returns empty for no ids", async () => {
+    const { db, captured } = makeDb();
+    const findMany = db.transaction.findMany as ReturnType<typeof vi.fn>;
+    const repo = createTransactionRepository(db);
+    expect(await repo.findGroupLegsByGroupIds(HOUSEHOLD_A, [])).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+    await repo.findGroupLegsByGroupIds(HOUSEHOLD_A, ["g-1", "g-2"]);
+    expect(captured.transactionWhere).toMatchObject({
+      householdId: HOUSEHOLD_A,
+      transferGroupId: { in: ["g-1", "g-2"] },
     });
   });
 });

@@ -154,6 +154,13 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
     async findGroupLegs(householdId, transferGroupId) {
       return store.transactions.filter((row) => row.householdId === householdId && row.transferGroupId === transferGroupId);
     },
+    async findGroupLegsByGroupIds(householdId, groupIds) {
+      const ids = new Set(groupIds);
+      return store.transactions.filter(
+        (row) => row.householdId === householdId && row.transferGroupId !== null && ids.has(row.transferGroupId),
+      );
+    },
+    removeTransferLeg: notUsed,
     async privateGroupIdsForActor() {
       /* Dashboard fixtures have no cross-scope transfers. */
       return new Set<string>();
