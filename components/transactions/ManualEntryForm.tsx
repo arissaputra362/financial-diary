@@ -96,7 +96,9 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const [customDate, setCustomDate] = useState(initialDate);
   const [merchant, setMerchant] = useState(initialRow?.merchant ?? "");
   const [note, setNote] = useState(initialRow?.note ?? "");
-  const [wallet, setWallet] = useState<WalletDTO | WalletRefDTO | null>(initialRow?.wallet ?? null);
+  const [wallet, setWallet] = useState<WalletDTO | WalletRefDTO | null>(
+    initialRow && !initialIsTransfer ? initialRow.wallet : null,
+  );
   const [fromWallet, setFromWallet] = useState<WalletDTO | WalletRefDTO | null>(initialFromWallet);
   const [toWallet, setToWallet] = useState<WalletDTO | WalletRefDTO | null>(initialToWallet);
   const [pickerTarget, setPickerTarget] = useState<"wallet" | "from" | "to" | null>(null);
@@ -163,7 +165,12 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
     note !== (initialRow?.note ?? "") ||
     dateChoice !== (initialDate === todayJakarta() ? "today" : initialDate === yesterdayJakarta() ? "yesterday" : "custom") ||
     customDate !== initialDate ||
-    (wallet?.id ?? null) !== (initialRow ? (initialRow.wallet?.id ?? null) : lastUsedWalletId) ||
+    (wallet?.id ?? null) !==
+      (initialRow
+        ? initialIsTransfer
+          ? null
+          : (initialRow.wallet?.id ?? null)
+        : lastUsedWalletId) ||
     (fromWallet?.id ?? null) !== (initialFromWallet?.id ?? null) ||
     (toWallet?.id ?? null) !== (initialToWallet?.id ?? null);
 
@@ -204,8 +211,11 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
     if (isEditing) {
       if (type === "MONEY_OUT" && next === "TRANSFER" && !fromWallet && wallet) setFromWallet(wallet);
       if (type === "MONEY_IN" && next === "TRANSFER" && !toWallet && wallet) setToWallet(wallet);
-      if (type === "TRANSFER" && next === "MONEY_OUT" && !wallet && fromWallet) setWallet(fromWallet);
-      if (type === "TRANSFER" && next === "MONEY_IN" && !wallet && toWallet) setWallet(toWallet);
+      if (type === "TRANSFER" && next !== "TRANSFER" && !wallet) {
+        const preferred =
+          next === "MONEY_IN" ? (toWallet ?? fromWallet) : (fromWallet ?? toWallet);
+        if (preferred) setWallet(preferred);
+      }
     }
     setType(next);
     if (!isEditing && next !== "TRANSFER") {
