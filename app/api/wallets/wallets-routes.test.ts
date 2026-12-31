@@ -47,6 +47,8 @@ function buildHarness(role = "MEMBER", userId = MEMBER, store: FakeStore = creat
     notifications: {} as AuthenticatedContext["notifications"],
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    templates: {} as AuthenticatedContext["templates"],
+    bills: {} as AuthenticatedContext["bills"],
     adjustments: {} as AuthenticatedContext["adjustments"],
   };
   return { context, store };

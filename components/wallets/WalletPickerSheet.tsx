@@ -6,7 +6,7 @@ import { MotionSheet } from "@/components/ui/MotionSheet";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { WalletDTO } from "@/types/api";
+import type { WalletDTO, WalletScope } from "@/types/api";
 import { scopeLabel, WalletMark } from "./scope";
 import { useWallets } from "./useWallets";
 import {
@@ -24,6 +24,10 @@ export interface WalletPickerSheetProps {
   title?: string;
   excludeWalletId?: string | null;
   recentWalletIds?: string[];
+  /** Restrict the list to one ownership scope (e.g. recurring bill scope). */
+  allowedScope?: WalletScope;
+  /** Raise above a parent sheet when nested. */
+  zIndexClassName?: string;
 }
 
 export function WalletPickerSheet({
@@ -35,6 +39,8 @@ export function WalletPickerSheet({
   title = "Pilih dompet",
   excludeWalletId = null,
   recentWalletIds,
+  allowedScope,
+  zIndexClassName = "z-[80]",
 }: WalletPickerSheetProps) {
   const { wallets, loading, error, reload } = useWallets("active", open);
   const [query, setQuery] = useState("");
@@ -75,13 +81,13 @@ export function WalletPickerSheet({
   } = useMemo(
     () =>
       filterWalletPickerWallets({
-        wallets,
+        wallets: allowedScope ? wallets.filter((wallet) => wallet.scope === allowedScope) : wallets,
         query,
         scopeFilter,
         excludeWalletId,
         recentWalletIds: effectiveRecentIds,
       }),
-    [wallets, query, scopeFilter, excludeWalletId, effectiveRecentIds],
+    [wallets, query, scopeFilter, excludeWalletId, effectiveRecentIds, allowedScope],
   );
 
   const visibleOrder = [
@@ -113,7 +119,7 @@ export function WalletPickerSheet({
       open={open}
       onClose={handleClose}
       ariaLabelledBy="wallet-picker-title"
-      zIndexClassName="z-[80]"
+      zIndexClassName={zIndexClassName}
       panelClassName="flex max-h-[88vh] max-w-lg flex-col overflow-hidden p-0 sm:max-h-[82vh]"
     >
       {({ requestClose }) => {
@@ -174,6 +180,7 @@ export function WalletPickerSheet({
                 ) : null}
               </div>
 
+              {!allowedScope ? (
               <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter kepemilikan dompet">
                 {(
                   [
@@ -201,6 +208,7 @@ export function WalletPickerSheet({
                   );
                 })}
               </div>
+              ) : null}
             </div>
           ) : null}
         </div>

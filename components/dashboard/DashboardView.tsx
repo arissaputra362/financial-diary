@@ -13,6 +13,7 @@ import type { DashboardDTO } from "@/types/api";
 import { BalanceHero } from "./BalanceHero";
 import { FinnyTipCard } from "./FinnyTipCard";
 import { MonthlySummaryCard } from "./MonthlySummaryCard";
+import { UpcomingBillsCard } from "./UpcomingBillsCard";
 import { RecentActivityCard } from "./RecentActivityCard";
 import { AvatarPreview } from "@/components/profile/AvatarPreview";
 
@@ -60,11 +61,29 @@ function buildFinnyWhispers(data: DashboardDTO): string[] {
     .slice(-7)
     .reduce((sum, day) => sum + day.amountMinor, 0);
 
+  const daily = data.monthlyBudget.dailyGuidance;
+  const dailyRemaining = daily.isSet ? daily.todayRemainingMinor ?? 0 : null;
+  const personalDaily = data.personalMonthlyBudget.dailyGuidance;
+  const personalRemaining = personalDaily.isSet ? personalDaily.todayRemainingMinor ?? 0 : null;
+  if (!isSet && personalDaily.isSet && personalRemaining !== null) {
+    return [
+      `Sisa aman pribadi hari ini ${formatIDR(personalRemaining)}`,
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+      "Ketuk + untuk mencatat transaksi",
+    ];
+  }
   if (!isSet) {
     return [
       "Atur budget agar progres terpantau",
       `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
       "Ketuk + untuk mencatat transaksi",
+    ];
+  }
+  if (dailyRemaining !== null && dailyRemaining < 0) {
+    return [
+      `Batas belanja hari ini lewat ${formatIDR(Math.abs(dailyRemaining))}`,
+      `Budget bersama lewat ${formatIDR(Math.max(0, -remaining))}`,
+      "Besok batasnya menyesuaikan sisa budget",
     ];
   }
   if (remaining < 0) {
@@ -74,15 +93,24 @@ function buildFinnyWhispers(data: DashboardDTO): string[] {
       "Cek detail di halaman Budget",
     ];
   }
+  if (dailyRemaining !== null && dailyRemaining <= (daily.dailyStartLimitMinor ?? 0) * 0.15) {
+    return [
+      `Sisa aman hari ini ${formatIDR(dailyRemaining)}`,
+      "Hampir mencapai batas harian",
+      `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
+    ];
+  }
   if (percent >= 80) {
     return [
       "Budget bersama hampir habis",
-      `Sisa budget bersama ${formatIDR(remaining)}`,
+      `Sisa aman hari ini ${formatIDR(dailyRemaining ?? remaining)}`,
       `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
     ];
   }
   return [
-    "Budget bersama masih aman",
+    dailyRemaining !== null
+      ? `Sisa aman hari ini ${formatIDR(dailyRemaining)}`
+      : "Budget bersama masih aman",
     `Sisa budget bersama ${formatIDR(remaining)}`,
     `Pengeluaran 7 hari: ${formatIDR(weekTotal)}`,
   ];
@@ -336,6 +364,14 @@ export function DashboardView({ initialData }: { initialData?: DashboardDTO }) {
                 <QuickAction href="/transactions?import=1" label="Impor mutasi" icon={Upload} />
               </div>
             </section>
+
+            {data.upcomingBills.length > 0 ? (
+              <UpcomingBillsCard
+                key={data.upcomingBills.map((bill) => bill.id).join(",")}
+                initialBills={data.upcomingBills}
+                onChanged={() => setReloadToken((token) => token + 1)}
+              />
+            ) : null}
           </div>
 
           <div className="order-3 lg:order-2 lg:col-span-4 lg:self-stretch">
@@ -407,7 +443,8 @@ function isDashboardPayload(value: DashboardDTO | null): value is DashboardDTO {
       Array.isArray(value.spending?.byDay) &&
       Array.isArray(value.personalSpending?.byDay) &&
       Array.isArray(value.goals) &&
-      Array.isArray(value.recentActivity),
+      Array.isArray(value.recentActivity) &&
+      Array.isArray(value.upcomingBills),
   );
 }
 

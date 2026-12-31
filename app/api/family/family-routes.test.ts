@@ -65,6 +65,8 @@ function context(family: FamilyMock): AuthenticatedContext {
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
     adjustments: {} as AuthenticatedContext["adjustments"],
+    templates: {} as AuthenticatedContext["templates"],
+    bills: {} as AuthenticatedContext["bills"],
   };
 }
 

@@ -114,6 +114,8 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(Boolean(initialRow));
+  const [saveAsTemplate, setSaveAsTemplate] = useState(false);
+  const [templateCount, setTemplateCount] = useState<number | null>(null);
 
   // Read local preferences after hydration so server and first client render match.
   useEffect(() => {
@@ -136,6 +138,19 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
     });
     return () => {
       window.cancelAnimationFrame(frame);
+    };
+  }, [initialRowId]);
+
+  useEffect(() => {
+    if (initialRowId) return;
+    let active = true;
+    apiRequest<{ templates: unknown[] }>("/api/templates")
+      .then((response) => {
+        if (active && response.ok) setTemplateCount(response.data?.templates?.length ?? 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
     };
   }, [initialRowId]);
 
@@ -323,6 +338,24 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
       if (!initialRow && type !== "TRANSFER" && wallet?.id && category) {
         writeStoredValue(LAST_USED_WALLET_KEY, wallet.id);
         writeStoredValue(LAST_USED_CATEGORY_KEY, category);
+      }
+      if (!initialRow && saveAsTemplate && type === "MONEY_OUT" && wallet?.id && category) {
+        try {
+          await apiRequest("/api/templates", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              label: (merchant.trim() || CATEGORY_LABELS[category] || "Pengeluaran").slice(0, 60),
+              type: "MONEY_OUT",
+              amountMinor,
+              category,
+              walletId: wallet.id,
+              note: note.trim() || null,
+            }),
+          });
+        } catch {
+          /* The saved transaction stays valid even if the favorite was not stored. */
+        }
       }
       const savedRows = response.data?.transactions ?? [];
       if (initialRow) {
@@ -571,6 +604,18 @@ export function ManualEntryForm({ onCreated, initialRow, initialType = "MONEY_OU
           </div>
         </>
       )}
+
+      {!initialRow && type === "MONEY_OUT" && (templateCount ?? 0) < 6 ? (
+        <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold text-ink">
+          <input
+            type="checkbox"
+            checked={saveAsTemplate}
+            onChange={(event) => setSaveAsTemplate(event.target.checked)}
+            className="h-[18px] w-[18px] accent-brand-green"
+          />
+          Simpan juga sebagai tombol Catat 1-ketuk
+        </label>
+      ) : null}
 
       {formError ? (
         <p ref={formErrorRef} tabIndex={-1} role="alert" className="rounded-2xl bg-danger-bg px-4 py-3 text-sm text-danger">

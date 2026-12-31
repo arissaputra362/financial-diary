@@ -71,6 +71,8 @@ function buildHarness(householdId = HOUSEHOLD) {
     notifications: {} as AuthenticatedContext["notifications"],
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    templates: {} as AuthenticatedContext["templates"],
+    bills: {} as AuthenticatedContext["bills"],
     adjustments: {} as AuthenticatedContext["adjustments"],
   };
   return { context, store, extract, put, get, objects };
@@ -271,6 +273,8 @@ describe("GET /api/ocr/receipts/{id}/image", () => {
     notifications: {} as AuthenticatedContext["notifications"],
     gmailIntegration: {} as AuthenticatedContext["gmailIntegration"],
     gmailSync: {} as AuthenticatedContext["gmailSync"],
+    templates: {} as AuthenticatedContext["templates"],
+    bills: {} as AuthenticatedContext["bills"],
     adjustments: {} as AuthenticatedContext["adjustments"],
     };
   }

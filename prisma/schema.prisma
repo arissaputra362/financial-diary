@@ -179,6 +179,9 @@ model User {
   gmailWalletRules       GmailWalletRule[]
   gmailSyncItems         GmailSyncItem[]
   pushSubscriptions      PushSubscription[]
+  quickTemplates         QuickTemplate[]           @relation("QuickTemplateOwner")
+  recurringBillsCreated  RecurringBill[]           @relation("RecurringBillCreatedBy")
+  recurringBillPayments  RecurringBillPayment[]    @relation("RecurringBillPaidBy")
 
   @@index([email])
   @@map("user")
@@ -214,6 +217,9 @@ model Household {
   gmailWalletRules  GmailWalletRule[]
   gmailSyncItems    GmailSyncItem[]
   pushSubscriptions PushSubscription[]
+  quickTemplates    QuickTemplate[]
+  recurringBills    RecurringBill[]
+  recurringBillPayments RecurringBillPayment[]
 
   @@index([ownerUserId])
   @@map("household")
@@ -351,6 +357,7 @@ model Transaction {
   importDraftSavedRows      ImportDraftRow[] @relation("ImportDraftSavedTransaction")
   gmailSyncItemsTransaction GmailSyncItem[]  @relation("GmailSyncTransaction")
   gmailSyncItemsDuplicate   GmailSyncItem[]  @relation("GmailSyncDuplicateTransaction")
+  recurringBillPayments     RecurringBillPayment[]
 
   @@unique([householdId, transferGroupId, type])
   @@index([householdId, deletedAt, occurredAt(sort: Desc)])
@@ -392,6 +399,8 @@ model Wallet {
   gmailFallbackConnections GmailConnection[]      @relation("GmailFallbackWallet")
   gmailWalletRules         GmailWalletRule[]      @relation("GmailRuleTargetWallet")
   gmailSyncItems           GmailSyncItem[]        @relation("GmailSyncResolvedWallet")
+  quickTemplates           QuickTemplate[]
+  recurringBills           RecurringBill[]
 
   @@unique([householdId, systemKey])
   @@unique([householdId, id])
@@ -823,4 +832,76 @@ model PushSubscription {
 
   @@index([householdId, userId, revokedAt])
   @@map("push_subscription")
+}
+
+
+// ─── Retention Phase 1: Quick Templates, Recurring Bills ──────────────────────
+
+model QuickTemplate {
+  id          String          @id @default(uuid()) @db.Uuid
+  householdId String          @map("household_id") @db.Uuid
+  userId      String          @map("user_id") @db.Uuid
+  label       String          @db.VarChar(60)
+  type        TransactionType @default(MONEY_OUT)
+  amountMinor Decimal         @map("amount_minor") @db.Decimal(18, 2)
+  category    String          @db.VarChar(40)
+  walletId    String          @map("wallet_id") @db.Uuid
+  note        String?         @db.Text
+  sortOrder   Int             @default(0) @map("sort_order")
+  deletedAt   DateTime?       @map("deleted_at") @db.Timestamptz
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  user      User      @relation("QuickTemplateOwner", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  wallet    Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([householdId, userId, deletedAt, sortOrder])
+  @@map("quick_template")
+}
+
+model RecurringBill {
+  id              String      @id @default(uuid()) @db.Uuid
+  householdId     String      @map("household_id") @db.Uuid
+  createdByUserId String      @map("created_by_user_id") @db.Uuid
+  scope           WalletScope
+  name            String      @db.VarChar(80)
+  amountMinor     Decimal     @map("amount_minor") @db.Decimal(18, 2)
+  dueDay          Int         @map("due_day")
+  category        String      @default("bills") @db.VarChar(40)
+  walletId        String      @map("wallet_id") @db.Uuid
+  note            String?     @db.Text
+  isActive        Boolean     @default(true) @map("is_active")
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  household Household              @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy User                   @relation("RecurringBillCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  wallet    Wallet                 @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  payments  RecurringBillPayment[]
+
+  @@index([householdId, scope, deletedAt, dueDay])
+  @@index([createdByUserId, scope, deletedAt])
+  @@map("recurring_bill")
+}
+
+model RecurringBillPayment {
+  id            String    @id @default(uuid()) @db.Uuid
+  billId        String    @map("bill_id") @db.Uuid
+  householdId   String    @map("household_id") @db.Uuid
+  periodStart   DateTime  @map("period_start") @db.Date
+  transactionId String    @map("transaction_id") @db.Uuid
+  paidByUserId  String    @map("paid_by_user_id") @db.Uuid
+  paidAt        DateTime  @default(now()) @map("paid_at") @db.Timestamptz
+  undoneAt      DateTime? @map("undone_at") @db.Timestamptz
+
+  bill        RecurringBill @relation(fields: [billId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  household   Household     @relation(fields: [householdId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  transaction Transaction   @relation(fields: [transactionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  paidBy      User          @relation("RecurringBillPaidBy", fields: [paidByUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([householdId, periodStart, undoneAt])
+  @@index([billId, periodStart])
+  @@map("recurring_bill_payment")
 }

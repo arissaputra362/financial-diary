@@ -20,7 +20,7 @@
   misleading Rp0.
 */
 
-import { jakartaDateOnly } from "../jakarta";
+import { daysBetweenDateOnly, endOfJakartaDay, jakartaDateOnly, startOfJakartaDay } from "../jakarta";
 import { forbidden, notFound, unprocessable } from "../errors";
 import type {
   BudgetCycleRepository,
@@ -29,9 +29,10 @@ import type {
   BudgetRepository,
   PersonalBudgetCycleRepository,
   PersonalBudgetRepository,
+  RecurringBillRepository,
   TransactionRepository,
 } from "../repositories/ledger";
-import type { BudgetCycleDTO, MonthlyBudgetDTO } from "@/types/api";
+import type { BudgetCycleDTO, BudgetDailyGuidanceDTO, MonthlyBudgetDTO } from "@/types/api";
 import {
   DEFAULT_BUDGET_CYCLE,
   MAX_FIXED_DAY,
@@ -39,6 +40,7 @@ import {
   type BudgetCycle,
 } from "./period";
 import { hasAtMostTwoDecimals, roundMoneyValue } from "@/lib/money-input";
+import { dueDateInPeriod } from "./bill-period";
 
 export type BudgetActor = { userId: string; role: string; householdId: string };
 /** Personal reads only need the session identity, never a membership role. */
@@ -119,6 +121,7 @@ export class BudgetService {
     private readonly householdCycles: BudgetCycleRepository,
     private readonly personalCycles: PersonalBudgetCycleRepository,
     private readonly periods: PeriodService = new PeriodService(),
+    private readonly recurringBills?: RecurringBillRepository,
   ) {}
 
   /** Current SHARED budget plus spent/remaining (AC-F2-2, AC-F2-2d). */
@@ -143,6 +146,15 @@ export class BudgetService {
       }),
     ]);
     const spentMinor = roundMoneyValue(regularSpentMinor + transferredToPersonalMinor);
+    const dailyGuidance = await this.buildDailyGuidance({
+      householdId,
+      scope: "SHARED",
+      actorUserId: null,
+      period,
+      budgetMinor: row?.amountMinor ?? null,
+      spentMinor,
+      today,
+    });
     return {
       periodStart: period.periodStartDateOnly,
       periodEnd: period.periodEndDateOnly,
@@ -159,6 +171,7 @@ export class BudgetService {
             effectiveFrom: resolved.pending.effectiveFrom,
           }
         : null,
+      dailyGuidance,
     };
   }
 
@@ -185,6 +198,15 @@ export class BudgetService {
         { walletScope: "PERSONAL", walletOwnerUserId: actor.userId },
       ),
     ]);
+    const dailyGuidance = await this.buildDailyGuidance({
+      householdId: actor.householdId,
+      scope: "PERSONAL",
+      actorUserId: actor.userId,
+      period,
+      budgetMinor: row?.amountMinor ?? null,
+      spentMinor,
+      today,
+    });
     return {
       periodStart: period.periodStartDateOnly,
       periodEnd: period.periodEndDateOnly,
@@ -201,6 +223,7 @@ export class BudgetService {
             effectiveFrom: resolved.pending.effectiveFrom,
           }
         : null,
+      dailyGuidance,
     };
   }
 
@@ -357,6 +380,118 @@ export class BudgetService {
     const restored = await this.budgets.restoreByPeriod(householdId, period.budgetPeriodStart);
     if (!restored) throw notFound("Budget yang dihapus tidak ditemukan.");
     return this.get(householdId, now);
+  }
+
+  /** Safe-to-spend guidance; recurring bills already paid this period are reserved once. */
+  private async buildDailyGuidance(input: {
+    householdId: string;
+    scope: "SHARED" | "PERSONAL";
+    actorUserId: string | null;
+    period: { periodStartDateOnly: string; periodEndDateOnly: string; budgetPeriodStart: Date };
+    budgetMinor: number | null;
+    spentMinor: number;
+    today: string;
+  }): Promise<BudgetDailyGuidanceDTO> {
+    const { householdId, scope, actorUserId, period, budgetMinor, spentMinor, today } = input;
+    const [bills, payments] = this.recurringBills
+      ? await Promise.all([
+          this.recurringBills.listActiveForHousehold(householdId),
+          this.recurringBills.listActivePaymentsForPeriod(householdId, period.budgetPeriodStart),
+        ])
+      : [[], []];
+    const paidBillIds = new Set(payments.map((payment) => payment.billId));
+    const scopeBills = bills.filter((bill) =>
+      scope === "SHARED"
+        ? bill.scope === "SHARING"
+        : bill.scope === "PERSONAL" && bill.createdByUserId === actorUserId,
+    );
+    const reservedBills = scopeBills.filter(
+      (bill) =>
+        !paidBillIds.has(bill.id) &&
+        dueDateInPeriod(period.periodStartDateOnly, period.periodEndDateOnly, bill.dueDay) !== null,
+    );
+    const reservedBillsMinor = roundMoneyValue(
+      reservedBills.reduce((total, bill) => total + bill.amountMinor, 0),
+    );
+    const spentTodayMinor = roundMoneyValue(
+      await this.transactions.sumByType(
+        householdId,
+        {
+          type: "MONEY_OUT",
+          from: startOfJakartaDay(today),
+          to: endOfJakartaDay(today),
+        },
+        {
+          walletScope: scope === "SHARED" ? "SHARING" : "PERSONAL",
+          ...(scope === "PERSONAL" && actorUserId ? { walletOwnerUserId: actorUserId } : {}),
+          excludeTransactionIds: payments.map((payment) => payment.transactionId),
+        },
+      ),
+    );
+    const remainingDays = Math.max(1, daysBetweenDateOnly(today, period.periodEndDateOnly) + 1);
+    if (budgetMinor === null) {
+      return {
+        scope,
+        isSet: false,
+        status: "unset",
+        budgetMinor: null,
+        remainingMinor: null,
+        spentMinor,
+        spentTodayMinor,
+        remainingDays,
+        startOfDayRemainingMinor: null,
+        reservedBillsMinor,
+        reservedBillsCount: reservedBills.length,
+        dailyStartLimitMinor: null,
+        todayRemainingMinor: null,
+        tomorrowEstimateMinor: null,
+        spentPercent: 0,
+        todayPercent: 0,
+      };
+    }
+
+    const remainingMinor = roundMoneyValue(budgetMinor - spentMinor);
+    const startOfDayRemainingMinor = roundMoneyValue(budgetMinor - (spentMinor - spentTodayMinor));
+    const dailyStartLimitMinor = Math.max(
+      0,
+      roundMoneyValue((startOfDayRemainingMinor - reservedBillsMinor) / remainingDays),
+    );
+    const todayRemainingMinor = roundMoneyValue(dailyStartLimitMinor - spentTodayMinor);
+    const tomorrowEstimateMinor =
+      remainingDays > 1
+        ? Math.max(0, roundMoneyValue((remainingMinor - reservedBillsMinor) / (remainingDays - 1)))
+        : null;
+    const spentPercent =
+      budgetMinor > 0 ? Math.min(100, Math.round((spentMinor / budgetMinor) * 100)) : 0;
+    const todayPercent =
+      dailyStartLimitMinor > 0
+        ? Math.min(100, Math.round((spentTodayMinor / dailyStartLimitMinor) * 100))
+        : spentTodayMinor > 0
+          ? 100
+          : 0;
+    let status: BudgetDailyGuidanceDTO["status"] = "safe";
+    if (remainingMinor < 0) status = "over_monthly";
+    else if (todayRemainingMinor < 0) status = "over_daily";
+    else if (spentPercent >= 80 || todayPercent >= 85) status = "warning";
+
+    return {
+      scope,
+      isSet: true,
+      status,
+      budgetMinor,
+      remainingMinor,
+      spentMinor,
+      spentTodayMinor,
+      remainingDays,
+      startOfDayRemainingMinor,
+      reservedBillsMinor,
+      reservedBillsCount: reservedBills.length,
+      dailyStartLimitMinor,
+      todayRemainingMinor,
+      tomorrowEstimateMinor,
+      spentPercent,
+      todayPercent,
+    };
   }
 
   /**

@@ -14,6 +14,9 @@ import type {
   GoalRepository,
   PersonalBudgetCycleRepository,
   PersonalBudgetRepository,
+  RecurringBillPaymentRecord,
+  RecurringBillRecord,
+  RecurringBillRepository,
   TransactionRecord,
   TransactionRepository,
   WalletActor,
@@ -64,6 +67,8 @@ export interface DashboardFakeStore {
   householdCycles: Map<string, BudgetCycleSettingsRecord>;
   /** Keyed by userId. Missing means the CALENDAR_MONTH default. */
   personalCycles: Map<string, BudgetCycleSettingsRecord>;
+  recurringBills: RecurringBillRecord[];
+  recurringBillPayments: RecurringBillPaymentRecord[];
 }
 
 export function createDashboardFakeStore(): DashboardFakeStore {
@@ -75,6 +80,8 @@ export function createDashboardFakeStore(): DashboardFakeStore {
     personalBudgets: [],
     householdCycles: new Map(),
     personalCycles: new Map(),
+    recurringBills: [],
+    recurringBillPayments: [],
   };
 }
 
@@ -91,6 +98,7 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
   personalBudget: PersonalBudgetRepository;
   householdCycle: BudgetCycleRepository;
   personalCycle: PersonalBudgetCycleRepository;
+  recurringBill: RecurringBillRepository;
 } {
   const activeInHousehold = (householdId: string) =>
     store.transactions.filter((row) => row.householdId === householdId && row.deletedAt === null);
@@ -177,6 +185,7 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
             row.occurredAt <= range.to,
         )
         .filter((row) => matchesScope(row, scope))
+        .filter((row) => !scope?.excludeTransactionIds?.includes(row.id))
         .reduce((total, row) => total + row.amountMinor, 0);
     },
     async sumTransfersFromSharedToPersonal(householdId, range) {
@@ -421,6 +430,48 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
     },
   };
 
+  const recurringBill: RecurringBillRepository = {
+    async listActiveForHousehold(householdId) {
+      return store.recurringBills
+        .filter((row) => row.householdId === householdId && row.deletedAt === null && row.isActive)
+        .sort((a, b) => a.dueDay - b.dueDay);
+    },
+    async findById(householdId, id) {
+      return (
+        store.recurringBills.find(
+          (row) => row.id === id && row.householdId === householdId && row.deletedAt === null,
+        ) ?? null
+      );
+    },
+    create: notUsed,
+    update: notUsed,
+    softDelete: notUsed,
+    async findActivePayment(billId, periodStart) {
+      return (
+        store.recurringBillPayments.find(
+          (row) => row.billId === billId && row.periodStart.getTime() === periodStart.getTime() && row.undoneAt === null,
+        ) ?? null
+      );
+    },
+    async listActivePaymentsForPeriod(householdId, periodStart) {
+      return store.recurringBillPayments.filter(
+        (row) =>
+          row.householdId === householdId &&
+          row.periodStart.getTime() === periodStart.getTime() &&
+          row.undoneAt === null,
+      );
+    },
+    async findActivePaymentByTransaction(householdId, transactionId) {
+      return (
+        store.recurringBillPayments.find(
+          (row) => row.householdId === householdId && row.transactionId === transactionId && row.undoneAt === null,
+        ) ?? null
+      );
+    },
+    createPayment: notUsed,
+    markPaymentUndone: notUsed,
+  };
+
   return {
     store,
     transaction,
@@ -430,6 +481,7 @@ export function createDashboardFake(store: DashboardFakeStore = createDashboardF
     personalBudget,
     householdCycle,
     personalCycle,
+    recurringBill,
   };
 }
 

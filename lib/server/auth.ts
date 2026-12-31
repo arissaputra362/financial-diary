@@ -21,6 +21,7 @@ import {
   createPersonalBudgetCycleRepository,
   createPersonalBudgetRepository,
   createPlanningRepositories,
+  createRecurringBillRepository,
   type LedgerRepositories,
   type PlanningRepositories,
 } from "./repositories/ledger";
@@ -31,6 +32,7 @@ import { AuthService, type AuthRepositories, type AuthStateDTO } from "./service
 import { AdjustmentService } from "./services/adjustment";
 import { AdvisorService } from "./services/advisor";
 import { BudgetService } from "./services/budget";
+import { RecurringBillService } from "./services/bills";
 import { DashboardService } from "./services/dashboard";
 import { FamilyService } from "./services/family";
 import { IdempotencyService } from "./services/idempotency";
@@ -41,6 +43,7 @@ import { OcrService } from "./services/ocr";
 import { createSharpImageNormalizer } from "./services/image-normalization";
 import { PeriodService } from "./services/period";
 import { ReportService } from "./services/report";
+import { QuickTemplateService } from "./services/templates";
 import { TransactionService } from "./services/transaction";
 import { WalletService } from "./services/wallet";
 import type { LedgerTransaction, PlanningTransaction } from "./services/types";
@@ -71,6 +74,8 @@ export type Services = {
   notifications: NotificationService;
   gmailIntegration: GmailIntegrationService;
   gmailSync: GmailSyncService;
+  templates: QuickTemplateService;
+  bills: RecurringBillService;
 };
 
 /*
@@ -129,12 +134,23 @@ export function createServices(): Services {
     createBudgetCycleRepository(prisma),
     createPersonalBudgetCycleRepository(prisma),
     periods,
+    createRecurringBillRepository(prisma),
   );
+  const bills = new RecurringBillService(
+    ledgerRepos,
+    ledgerTransaction,
+    idempotency,
+    periods,
+    createBudgetCycleRepository(prisma),
+    createPersonalBudgetCycleRepository(prisma),
+  );
+  const templates = new QuickTemplateService(ledgerRepos, ledgerTransaction, idempotency);
   const dashboard = new DashboardService(
     { transaction: ledgerRepos.transaction, wallet: ledgerRepos.wallet },
     createGoalRepository(prisma),
     budget,
     periods,
+    bills,
   );
   const reports = new ReportService(createReportRepository(prisma), periods);
   const transactionService = new TransactionService(ledgerRepos, ledgerTransaction, idempotency);
@@ -170,6 +186,8 @@ export function createServices(): Services {
     goals: new GoalService(planningRepos, planningTransaction),
     advisor: new AdvisorService(planningRepos, planningTransaction, createGeminiAdvisorProvider()),
     notifications: notificationService,
+    templates,
+    bills,
     gmailIntegration: new GmailIntegrationService(
       createGmailRepository(prisma),
       createGmailApiProvider(),
@@ -206,6 +224,8 @@ export type AuthenticatedContext = {
   notifications: NotificationService;
   gmailIntegration: GmailIntegrationService;
   gmailSync: GmailSyncService;
+  templates: QuickTemplateService;
+  bills: RecurringBillService;
 };
 
 /**
@@ -250,5 +270,7 @@ export async function authenticatedRequest(
     notifications: services.notifications,
     gmailIntegration: services.gmailIntegration,
     gmailSync: services.gmailSync,
+    templates: services.templates,
+    bills: services.bills,
   };
 }

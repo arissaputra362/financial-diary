@@ -206,6 +206,8 @@ describe("Gmail integration API routes", () => {
       notifications: {} as AuthenticatedContext["notifications"],
       gmailIntegration: integration,
       gmailSync: sync,
+      templates: {} as AuthenticatedContext["templates"],
+      bills: {} as AuthenticatedContext["bills"],
     };
   }
 
