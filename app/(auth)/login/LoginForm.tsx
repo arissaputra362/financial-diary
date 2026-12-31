@@ -26,7 +26,7 @@ type LoginFormProps = {
   ships fully rendered HTML.
 */
 export function LoginForm({
-  redirectTo = "/transactions",
+  redirectTo = "/home",
   initialInviteCode = "",
   initialSignup = false,
 }: LoginFormProps) {
@@ -299,7 +299,7 @@ export function LoginForm({
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => router.push("/transactions")}
+                  onClick={() => router.push("/home")}
                   className="min-h-11 rounded-full bg-brand-green px-4 py-2 text-sm font-semibold text-white hover:bg-brand-green-hover"
                   disabled={loading}
                 >

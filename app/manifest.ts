@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Financial Diary",
     short_name: "Financial Diary",
     description: "Catat pemasukan, pengeluaran, dan tujuan menabung keluarga.",
-    start_url: "/transactions",
+    start_url: "/home",
     display: "standalone",
     // Native PWA splash screens use one manifest color. Match the light canvas;
     // browser chrome follows the media-aware theme-color metadata in layout.tsx.

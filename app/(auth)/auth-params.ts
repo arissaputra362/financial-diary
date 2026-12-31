@@ -6,7 +6,7 @@
 
 export function readRedirect(value: string | string[] | undefined): string {
   const candidate = typeof value === "string" ? value.trim() : "";
-  if (!candidate.startsWith("/") || candidate.startsWith("//")) return "/transactions";
+  if (!candidate.startsWith("/") || candidate.startsWith("//")) return "/home";
   return candidate;
 }
 
