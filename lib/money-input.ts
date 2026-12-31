@@ -53,7 +53,9 @@ export function isValidMoneyAmount(value: number, allowZero = false): boolean {
 }
 
 export function hasAtMostTwoDecimals(value: number): boolean {
-  return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
+  /* Compare via fixed-2 decimal string so large binary64 floats (e.g. 9797176.63) don't fail ULP checks. */
+  if (!Number.isFinite(value) || Math.abs(value) >= 1e15) return false;
+  return Number(value.toFixed(2)) === value;
 }
 
 export function roundMoneyValue(value: number): number {

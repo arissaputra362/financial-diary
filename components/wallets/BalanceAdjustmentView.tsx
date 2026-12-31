@@ -149,7 +149,10 @@ export function BalanceAdjustmentView({ initialWalletId }: { initialWalletId?: s
         }),
       });
       if (!response.ok || !response.data?.batchId) {
-        setSaveError(response.data?.error?.message ?? "Penyesuaian saldo belum bisa disimpan.");
+        const firstFieldError = Object.values(response.data?.error?.fieldErrors ?? {}).flat()[0];
+        setSaveError(
+          firstFieldError ?? response.data?.error?.message ?? "Penyesuaian saldo belum bisa disimpan.",
+        );
         return;
       }
       const result = response.data;

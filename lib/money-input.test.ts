@@ -6,6 +6,7 @@ import {
   extractDigits,
   formatMoneyInputValue,
   groupDigits,
+  hasAtMostTwoDecimals,
   normalizeMoneyValue,
   MAX_IDR_DIGITS,
   normalizeDigits,
@@ -474,5 +475,23 @@ describe("leading zeros and maximum digits", () => {
     expect(next.digits).toBe("1234");
     expect(next.display).toBe("1.234");
     expect(next.caret).toBe(5);
+  });
+});
+
+describe("hasAtMostTwoDecimals", () => {
+  it("accepts multi-million rupiah values with two decimals without binary64 false rejections", () => {
+    expect(hasAtMostTwoDecimals(0)).toBe(true);
+    expect(hasAtMostTwoDecimals(1062.26)).toBe(true);
+    expect(hasAtMostTwoDecimals(5201918.23)).toBe(true);
+    expect(hasAtMostTwoDecimals(9797176.63)).toBe(true);
+    expect(hasAtMostTwoDecimals(2147483646.99)).toBe(true);
+  });
+
+  it("rejects more than two decimal places and non-finite values", () => {
+    expect(hasAtMostTwoDecimals(0.001)).toBe(false);
+    expect(hasAtMostTwoDecimals(9797176.631)).toBe(false);
+    expect(hasAtMostTwoDecimals(2147483646.999)).toBe(false);
+    expect(hasAtMostTwoDecimals(Number.NaN)).toBe(false);
+    expect(hasAtMostTwoDecimals(Number.POSITIVE_INFINITY)).toBe(false);
   });
 });
