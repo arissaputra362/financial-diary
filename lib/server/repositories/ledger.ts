@@ -607,15 +607,20 @@ export function createTransactionRepository(db: Db): TransactionRepository {
       return rows.map(numberizeAmount);
     },
     async removeTransferLeg(householdId, id, deletedByUserId) {
-      try {
-        await db.transaction.deleteMany({ where: { id, householdId } });
-      } catch (error) {
-        if (!isForeignKeyViolation(error)) throw error;
+      /* Pre-check FKs so an aborted transaction never poisons the Postgres tx state. */
+      const referenceWhere = { OR: [{ transactionId: id }, { duplicateOfTransactionId: id }] };
+      const [importRef, gmailRef] = await Promise.all([
+        db.importDraftRow.findFirst({ where: referenceWhere, select: { id: true } }),
+        db.gmailSyncItem.findFirst({ where: referenceWhere, select: { id: true } }),
+      ]);
+      if (importRef || gmailRef) {
         await db.transaction.updateMany({
           where: { id, householdId },
           data: { transferGroupId: null, deletedAt: new Date(), deletedByUserId },
         });
+        return;
       }
+      await db.transaction.deleteMany({ where: { id, householdId } });
     },
     async privateGroupIdsForActor(actor, groupIds) {
       if (groupIds.length === 0) return new Set<string>();
@@ -1296,15 +1301,6 @@ function isUniqueConstraintError(error: unknown): boolean {
     typeof error === "object" &&
     error !== null &&
     (error as { code?: unknown }).code === "P2002"
-  );
-}
-
-/** Prisma foreign-key violation (P2003), e.g. a leg still referenced by Gmail/import rows. */
-function isForeignKeyViolation(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { code?: unknown }).code === "P2003"
   );
 }
 
