@@ -71,7 +71,7 @@ const PROMPT = [
   `- category wajib salah satu dari: ${CATEGORIES.join(", ")}. Untuk MONEY_IN gunakan income, gift_donation, atau other.`,
   "- occurredAt wajib format YYYY-MM-DD pada zona Asia/Jakarta dan tidak boleh di masa depan.",
   "- sourceInstitution nama bank/penyedia (contoh BCA, Bank Mandiri, Bank Jago, GoPay).",
-  "- accountLast4 hanya 4 digit terakhir rekening/kartu bila tercantum. Jangan pernah menulis nomor rekening/kartu lengkap.",
+  "- accountLast4 isi 4 digit terakhir rekening/kartu hanya bila 4 digit terakhir terlihat utuh tanpa masking/bintang; bila ter-masking (misal 2582****20) atau kurang dari 4 digit, isi null. Jangan pernah menulis nomor rekening/kartu lengkap.",
   "- merchant nama toko atau penerima bila ada.",
   "- confidence angka 0 sampai 1.",
   "- Jangan mengarang nominal, tanggal, atau merchant yang tidak ada di email.",
