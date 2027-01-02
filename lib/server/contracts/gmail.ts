@@ -145,12 +145,18 @@ export const gmailParseExtractionSchema = z
     occurredAt: dateOnlySchema.nullable().optional(),
     category: z.enum(CATEGORIES).nullable().optional(),
     sourceInstitution: z.string().trim().max(120).nullable().optional(),
-    accountLast4: z
-      .string()
-      .trim()
-      .regex(/^\d{4}$/, "Gunakan 4 digit terakhir.")
-      .nullable()
-      .optional(),
+    accountLast4: z.preprocess(
+      (value) => {
+        if (typeof value !== "string") return value;
+        const trimmed = value.trim();
+        return /^\d{4}$/.test(trimmed) ? trimmed : null;
+      },
+      z
+        .string()
+        .regex(/^\d{4}$/, "Gunakan 4 digit terakhir.")
+        .nullable()
+        .optional(),
+    ),
     merchant: z.string().trim().max(120).nullable().optional(),
     isCashWithdrawal: z.boolean().nullable().optional(),
     confidence: z.number().min(0).max(1),

@@ -184,6 +184,8 @@ export interface GmailRepository {
     userId: string,
     itemId: string,
     data: Partial<{
+      sender: string;
+      subject: string;
       status: GmailSyncItemStatus;
       extractedJson: unknown;
       detectedInstitutionKey: string | null;

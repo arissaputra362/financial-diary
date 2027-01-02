@@ -21,7 +21,11 @@ import {
   extractGmailPdfText,
   type GmailSlipParserProvider,
 } from "../providers/gmail-parser";
-import type { GmailConnectionRecord, GmailRepository } from "../repositories/gmail";
+import type {
+  GmailConnectionRecord,
+  GmailRepository,
+  GmailSyncItemRecord,
+} from "../repositories/gmail";
 import {
   detectBlacklistReason,
   detectCashWithdrawal,
@@ -183,13 +187,38 @@ export class GmailSyncService {
     return { ...(pdfText ? { pdfText } : {}), ...(imageAttachment ? { imageAttachment } : {}) };
   }
 
+  private async saveSyncItem(
+    existing: GmailSyncItemRecord | null,
+    data: Parameters<GmailRepository["createSyncItem"]>[0],
+  ): Promise<GmailSyncItemRecord> {
+    if (!existing) return this.repo.createSyncItem(data);
+    const updated = await this.repo.updateSyncItem(data.householdId, data.userId, existing.id, {
+      sender: data.sender,
+      subject: data.subject,
+      status: data.status,
+      extractedJson: data.extractedJson,
+      detectedInstitutionKey: data.detectedInstitutionKey,
+      detectedAccountLast4: data.detectedAccountLast4,
+      resolvedWalletId: data.resolvedWalletId,
+      routingReason: data.routingReason,
+      confidence: data.confidence,
+      sourceFingerprint: data.sourceFingerprint,
+      transactionId: data.transactionId,
+      duplicateOfTransactionId: data.duplicateOfTransactionId,
+      errorCode: data.errorCode,
+    });
+    if (!updated) throw notFound("Slip Gmail tidak ditemukan.");
+    return updated;
+  }
+
   private async processMessage(
     connection: GmailConnectionRecord,
     accessToken: string,
     messageId: string,
     counters: SyncCounters,
   ): Promise<void> {
-    if (await this.repo.findSyncItemByMessageId(connection.id, messageId)) return;
+    const existing = await this.repo.findSyncItemByMessageId(connection.id, messageId);
+    if (existing && existing.status !== "FAILED") return;
     const actor = { userId: connection.userId, householdId: connection.householdId };
 
     let message: GmailRawMessage;
@@ -222,7 +251,7 @@ export class GmailSyncService {
 
     if (!candidate.isCandidate) {
       /* Never persist raw subject/sender of filtered (OTP/login/promo) emails. */
-      await this.repo.createSyncItem({
+      await this.saveSyncItem(existing, {
         ...baseItem,
         sender: (candidate.senderDomain ?? "tidak diketahui").slice(0, 255),
         subject: "Email disaring",
@@ -247,7 +276,7 @@ export class GmailSyncService {
       ? detectBlacklistReason(attachmentContent.pdfText)
       : null;
     if (pdfBlacklistReason) {
-      await this.repo.createSyncItem({
+      await this.saveSyncItem(existing, {
         ...baseItem,
         sender: (candidate.senderDomain ?? "tidak diketahui").slice(0, 255),
         subject: "Email disaring",
@@ -275,7 +304,7 @@ export class GmailSyncService {
     });
 
     if (!parsed.ok) {
-      await this.repo.createSyncItem({
+      await this.saveSyncItem(existing, {
         ...baseItem,
         sender: (candidate.senderDomain ?? "tidak diketahui").slice(0, 255),
         subject: "Gagal membaca slip",
@@ -297,7 +326,7 @@ export class GmailSyncService {
 
     const extraction = parsed.extraction;
     if (!extraction.isFinancialSlip) {
-      await this.repo.createSyncItem({
+      await this.saveSyncItem(existing, {
         ...baseItem,
         sender: (candidate.senderDomain ?? "tidak diketahui").slice(0, 255),
         subject: "Bukan slip transaksi",
@@ -458,7 +487,7 @@ export class GmailSyncService {
       }
     }
 
-    const item = await this.repo.createSyncItem({
+    const item = await this.saveSyncItem(existing, {
       ...baseItem,
       status,
       ...sharedFields,
@@ -496,7 +525,8 @@ export class GmailSyncService {
     if (!accessToken) return;
 
     for (const messageId of messageIds) {
-      if (await this.repo.findSyncItemByMessageId(connection.id, messageId)) continue;
+      const existing = await this.repo.findSyncItemByMessageId(connection.id, messageId);
+      if (existing && existing.status !== "FAILED") continue;
       try {
         await this.processMessage(connection, accessToken, messageId, counters);
       } catch (error) {
@@ -523,9 +553,8 @@ export class GmailSyncService {
   private async filterUnprocessed(connectionId: string, messageIds: string[]): Promise<string[]> {
     const unprocessed: string[] = [];
     for (const messageId of [...new Set(messageIds)]) {
-      if (!(await this.repo.findSyncItemByMessageId(connectionId, messageId))) {
-        unprocessed.push(messageId);
-      }
+      const existing = await this.repo.findSyncItemByMessageId(connectionId, messageId);
+      if (!existing || existing.status === "FAILED") unprocessed.push(messageId);
     }
     return unprocessed;
   }

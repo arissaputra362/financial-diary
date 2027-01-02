@@ -1171,3 +1171,119 @@ describe("GmailSyncService reauth, membership and review actions", () => {
     }
   });
 });
+
+describe("GmailSyncService failed item retry", () => {
+  function seedFailedItem(ctx: ReturnType<typeof setup>, gmailMessageId = "msg-1") {
+    return seedGmailSyncItem(ctx.store, {
+      connectionId: ctx.connection.id,
+      householdId: HOUSEHOLD,
+      userId: USER,
+      gmailMessageId,
+      status: "FAILED",
+      sender: "bca.co.id",
+      subject: "Gagal membaca slip",
+      detectedInstitutionKey: "bca",
+      errorCode: "GMAIL_PARSE_INVALID_OUTPUT",
+    });
+  }
+
+  it("retries a FAILED item on syncManual without duplicating rows and refreshes sender/subject", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    const failed = seedFailedItem(ctx);
+
+    const result = await ctx.service.syncManual({ userId: USER, householdId: HOUSEHOLD });
+
+    expect(result).toMatchObject({ processed: 1, autoSaved: 1, failed: 0 });
+    expect(ctx.store.gmailSyncItems).toHaveLength(1);
+    expect(ctx.store.gmailSyncItems[0]).toMatchObject({
+      id: failed.id,
+      status: "AUTO_SAVED",
+      sender: "BCA <bca@bca.co.id>",
+      subject: "Bukti Transfer BCA",
+      errorCode: null,
+    });
+    expect(ctx.parse).toHaveBeenCalledTimes(1);
+    expect(ctx.store.transactions).toHaveLength(1);
+  });
+
+  it("retries a FAILED item on daily maintenance without duplicating rows", async () => {
+    const ctx = setup();
+    seedWallet(ctx.store, {
+      id: W_BCA_PRIBADI,
+      name: "BCA Pribadi",
+      institutionNames: ["Bank Central Asia"],
+    });
+    const failed = seedFailedItem(ctx);
+
+    const result = await ctx.service.runDailyMaintenance();
+
+    expect(result).toMatchObject({ synced: 1 });
+    expect(ctx.store.gmailSyncItems).toHaveLength(1);
+    expect(ctx.store.gmailSyncItems[0]).toMatchObject({
+      id: failed.id,
+      status: "AUTO_SAVED",
+      sender: "BCA <bca@bca.co.id>",
+      subject: "Bukti Transfer BCA",
+      errorCode: null,
+    });
+  });
+
+  it("keeps FAILED retry data-minimized when it fails again or becomes skipped", async () => {
+    const ctx = setup();
+    ctx.parse.mockResolvedValueOnce({
+      ok: false,
+      errorCode: "GMAIL_PARSE_TIMEOUT",
+    } as never);
+    const failed = seedFailedItem(ctx);
+
+    const result = await ctx.service.syncManual({ userId: USER, householdId: HOUSEHOLD });
+
+    expect(result).toMatchObject({ processed: 1, failed: 1 });
+    expect(ctx.store.gmailSyncItems).toHaveLength(1);
+    expect(ctx.store.gmailSyncItems[0]).toMatchObject({
+      id: failed.id,
+      status: "FAILED",
+      sender: "bca.co.id",
+      subject: "Gagal membaca slip",
+      errorCode: "GMAIL_PARSE_TIMEOUT",
+    });
+    expect(JSON.stringify(ctx.store.gmailSyncItems[0])).not.toContain("Bukti Transfer");
+  });
+
+  it("does not reprocess items that are AUTO_SAVED, SKIPPED, or NEEDS_REVIEW", async () => {
+    const ctx = setup();
+    const seed = (gmailMessageId: string, status: "AUTO_SAVED" | "SKIPPED" | "NEEDS_REVIEW") =>
+      seedGmailSyncItem(ctx.store, {
+        connectionId: ctx.connection.id,
+        householdId: HOUSEHOLD,
+        userId: USER,
+        gmailMessageId,
+        status,
+        subject: "Email disaring",
+      });
+    seed("msg-auto", "AUTO_SAVED");
+    seed("msg-skipped", "SKIPPED");
+    seed("msg-review", "NEEDS_REVIEW");
+    (ctx.gmailApi.listRecentMessages as ReturnType<typeof vi.fn>).mockResolvedValue([
+      "msg-auto",
+      "msg-skipped",
+      "msg-review",
+    ]);
+
+    const result = await ctx.service.syncManual({ userId: USER, householdId: HOUSEHOLD });
+
+    expect(result).toMatchObject({ processed: 0 });
+    expect(ctx.gmailApi.getMessage).not.toHaveBeenCalled();
+    expect(ctx.parse).not.toHaveBeenCalled();
+    expect(ctx.store.gmailSyncItems.map((item) => item.status).sort()).toEqual([
+      "AUTO_SAVED",
+      "NEEDS_REVIEW",
+      "SKIPPED",
+    ]);
+  });
+});

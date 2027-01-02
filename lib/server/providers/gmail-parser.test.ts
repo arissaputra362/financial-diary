@@ -91,6 +91,17 @@ describe("validateGmailExtraction", () => {
     expect(validateGmailExtraction({ ...VALID_EXTRACTION, amountMinor: 10.123 })).toBeNull();
   });
 
+  it("sanitizes masked or non-4-digit accountLast4 to null without rejecting the slip", () => {
+    for (const value of ["**20", "20", "", "2582****20", "   ", "12345"]) {
+      expect(
+        validateGmailExtraction({ ...VALID_EXTRACTION, accountLast4: value }),
+      ).toMatchObject({ accountLast4: null });
+    }
+    expect(
+      validateGmailExtraction({ ...VALID_EXTRACTION, accountLast4: " 8821 " }),
+    ).toMatchObject({ accountLast4: "8821" });
+  });
+
   it("rejects future dates on the Jakarta calendar", () => {
     const future = new Date(`${TODAY}T00:00:00+07:00`);
     future.setUTCDate(future.getUTCDate() + 2);
